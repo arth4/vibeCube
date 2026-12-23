@@ -43,7 +43,7 @@ def kill_on_port():
         pass
 
 
-def start_daemon(timeout=240):
+def start_daemon(timeout=600):
     kill_on_port()
     kwargs = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
     if os.name == 'nt':

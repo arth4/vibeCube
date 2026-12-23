@@ -28,7 +28,7 @@ for (const n of [1, 2, 4, 8, 10, 14, 18, 20]) {
   let t1 = Date.now();
   const sol = cl.solve(s);
   const ms = Date.now() - t1;
-  const ok = sol != null && cl.isSolved(applySeq(s.split(' '), sol));
+  const ok = sol != null && cl.isSolved(applySeq(s.split(''), sol));
   console.log(n + 'm:', JSON.stringify(sol), ms + 'ms', ok ? 'ok' : 'FAIL', 'nodes=' + cl._nodes());
   cl._resetNodes();
 }

@@ -3,7 +3,8 @@ import numpy as np
 from PIL import Image
 from scipy.ndimage import binary_dilation
 
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
 PH = os.path.join(HERE, '..', 'photos')
 FILES = [f'photo{i:02d}.jpg' for i in range(9, 15)]
 

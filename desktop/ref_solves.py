@@ -16,16 +16,18 @@ solver = Kociemba()
 print('warm %.1fs' % (time.time()-t0), flush=True)
 
 test = 'OYGYYRBBYWWWWWWWWWYORGBYBBBYOBYGOGGGYRRGOROOOGBOGRBRRR'
-cases = [('test', test)]
 random.seed(7)
 moves = 'UDFBLR'
+cases = []
 for i in range(40):
     st = list(solved)
     for _ in range(20):
         st = apply_move(st, random.choice(moves))
     cases.append(('scram%02d' % i, ''.join(st)))
+cases.append(('test', test))  # last: this state is pathological for the C optimal solver
 
-out = []
+# name<TAB>len<TAB>ok|BAD<TAB>state54<TAB>sol  (one line per case, flushed)
+f = open(os.path.join(HERE, 'ref_solves.txt'), 'w')
 for name, s in cases:
     try:
         sol = str(solver.solve(Cube(repr=to_repr(s)), optimal=True))
@@ -36,11 +38,12 @@ for name, s in cases:
                 st = apply_move(st, tok[0])
         ok = monochromatic(''.join(st))
         n = len(re.findall(r"[UDFBLRudfblr](?:2|')", sol))
-        out.append('%s\t%d\t%s\t%s' % (name, n, 'ok' if ok else 'BAD', sol))
+        f.write('%s\t%d\t%s\t%s\t%s\n' % (name, n, 'ok' if ok else 'BAD', s, sol))
+        f.flush()
         print('%s %d %s' % (name, n, 'ok' if ok else 'BAD'), flush=True)
     except Exception as e:
-        out.append('%s\tERR\t%s' % (name, e))
+        f.write('%s\tERR\t%s\t%s\n' % (name, s, e))
+        f.flush()
         print(name, 'ERR', e, flush=True)
-
-open(os.path.join(HERE, 'ref_solves.txt'), 'w').write('\n'.join(out))
+f.close()
 print('done -> ref_solves.txt', flush=True)

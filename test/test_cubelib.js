@@ -56,10 +56,10 @@ const sol = cl.solve(s54);
 console.log('solve state54:', sol, '(' + (Date.now() - t) + 'ms)');
 if (!sol) { console.log('NO SOLVE'); failed++; }
 else if (!cl.isSolved(applySeq(s54.split(''), sol.split(' ')))) { console.log('ROUNDTRIP FAILED'); failed++; }
-// 5 random 18-move scrambles: must solve and round-trip
+// 5 random 12-move scrambles: must solve and round-trip (depth 18+ is covered by solver_bench)
 for (let r = 0; r < 5; r++) {
   let st = cl.SOLVED.split('');
-  for (let k = 0; k < 18; k++) st = cl.applyMovePerm(st, cl.MOVES[(Math.random() * 18) | 0].perm);
+  for (let k = 0; k < 12; k++) st = cl.applyMovePerm(st, cl.MOVES[(Math.random() * 18) | 0].perm);
   const s = cl.solve(st.join(''));
   if (!s || !cl.isSolved(applySeq(st, s.split(' ')))) { console.log('scram' + r, 'FAILED'); failed++; }
   else console.log('scram' + r + ': ' + s.split(' ').length + ' moves ok');

@@ -427,10 +427,11 @@
   // ---------------- search ----------------
   var _nodes = 0, _buf = [];
 
-  // enumerate ALL phase-1 (18-move) solutions of exactly `bound` length
-  function p1DFS(ps, g, bound, prev, path, out) {
+  // enumerate phase-1 (18-move) solutions of exactly `bound` length,
+  // calling onSol() at each (path[0..bound-1] holds the solution)
+  function p1DFS(ps, g, bound, prev, path, onSol) {
     _nodes++;
-    if (g === bound) { if (inG1(ps)) out.push(path.slice(0, bound)); return; }
+    if (g === bound) { if (inG1(ps)) onSol(); return; }
     if (inG1(ps)) return; // discard rule: this prefix is a shorter phase-1 solution,
                            // already handled (or superseded) at bound = g
     if (h1(ps) > bound - g) return;
@@ -439,7 +440,7 @@
       var nxt = _buf[g + 1] || (_buf[g + 1] = new Array(20));
       for (var i = 0; i < 20; i++) nxt[i] = trans[i][ps[i] * 18 + m];
       path[g] = m;
-      p1DFS(nxt, g + 1, bound, m, path, out);
+      p1DFS(nxt, g + 1, bound, m, path, onSol);
     }
   }
 
@@ -479,24 +480,27 @@
     if (!ps) return null;
     if (isSolvedPs(ps)) return '';
     var best = null, bestLen = 1e9;
-    var bound = h1(ps), path = new Array(30), out = [];
+    var bound = h1(ps), path = new Array(30);
+    var p2cache = {}; // (cp,msep,eep) -> optimal phase-2 (bound-independent)
+    function onSol() { // path[0..bound-1] = one phase-1 solution; process at the leaf
+      var ps2 = ps;
+      for (var i = 0; i < bound; i++) ps2 = applyMovePs(ps2, path[i]);
+      var cp = coordCP(ps2), ms = coordMSEP(ps2), ee = coordEEP(ps2);
+      if (T.CP_EEP[cp * 24 + ee] > bestLen - 1 - bound) return; // can't beat best
+      var key = cp * 967680 + ms * 24 + ee;
+      var p2 = (key in p2cache) ? p2cache[key] : (p2cache[key] = p2Solve(ps2, bestLen - 1 - bound));
+      if (!p2) return;
+      var total = bound + p2.length;
+      if (total < bestLen) {
+        bestLen = total;
+        best = new Array(bound + p2.length);
+        for (var j = 0; j < bound; j++) best[j] = path[j];
+        for (var k = 0; k < p2.length; k++) best[bound + k] = p2[k];
+      }
+    }
     for (;;) {
       if (bound >= bestLen) break;
-      out.length = 0;
-      p1DFS(ps, 0, bound, -1, path, out);
-      var cap = bestLen - 1 - bound, p2cache = {};
-      for (var s = 0; s < out.length; s++) {
-        var sol1 = out[s];
-        var ps2 = ps;
-        for (var i = 0; i < sol1.length; i++) ps2 = applyMovePs(ps2, sol1[i]);
-        var cp = coordCP(ps2), ms = coordMSEP(ps2), ee = coordEEP(ps2);
-        if (T.CP_EEP[cp * 24 + ee] > cap) continue; // can't beat best
-        var key = cp * 967680 + ms * 24 + ee;
-        var p2 = (key in p2cache) ? p2cache[key] : (p2cache[key] = p2Solve(ps2, cap));
-        if (!p2) continue;
-        var total = bound + p2.length;
-        if (total < bestLen) { bestLen = total; best = sol1.concat(p2); }
-      }
+      p1DFS(ps, 0, bound, -1, path, onSol);
       bound++;
     }
     if (!best) return null;
