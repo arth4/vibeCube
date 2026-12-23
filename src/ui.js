@@ -283,46 +283,65 @@
   }
 
   var SOLVE_BUDGET = 10000; // the answer always arrives within this, hard state or not
+
+  // a legal state for free: a random 10-20 move scramble of the solved cube
+  function randomState() {
+    var st = cl.SOLVED.split('');
+    var n = 10 + (Math.random() * 11 | 0);
+    for (var i = 0; i < n; i++) st = cl.applyMovePerm(st, cl.MOVES[Math.random() * 18 | 0].perm);
+    return st.join('');
+  }
+
+  function solveAndShow(st) {
+    var t0 = Date.now();
+    cl.setProgress(function (nodes, now, cur) {
+      var s = Math.round((now - t0) / 1000);
+      var best = cur && cur.best < 1e9 ? cur.best : null;
+      msgEl.textContent = 'Solving… ' + s + 's' + (best ? ' · best so far ' + best + ' moves' : '');
+      hintEl.textContent = 'complex states take up to ' + Math.round(SOLVE_BUDGET / 1000) + 's';
+    });
+    // phase A: a valid solution fast (usually < 2s) — the floor answer + search seed
+    var seed = cl.fastSolve(st, 1500);
+    var seedLen = seed ? seed.split(' ').length : 0;
+    // phase B: optimal search within the remaining budget
+    var sol = cl.solve(st, Math.max(1000, SOLVE_BUDGET - (Date.now() - t0)), seedLen);
+    var ms = Date.now() - t0;
+    cl.setProgress(null);
+    var answer, label;
+    if (sol) { answer = sol; label = cl._timedOut() ? 'best within 10s' : 'optimal'; }
+    else if (seed) { answer = seed; label = 'near-optimal (complex state)'; }
+    else {
+      msgEl.textContent = 'No solution in 10s';
+      hintEl.textContent = 'try again';
+      return;
+    }
+    resultEl.style.display = 'flex';
+    $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
+    $('moves').textContent = answer;
+    showStepper(answer, st);
+    $('resMeta').textContent = st;
+    netCanvas(st);
+  }
+
+  function runTest() { // test mode: skip the camera, solve a random state
+    msgEl.textContent = 'Solving…';
+    hintEl.textContent = 'random cube';
+    setTimeout(function () { solveAndShow(randomState()); }, 80);
+  }
+
   function finish() {
     running = false;
     msgEl.textContent = 'Solving…';
     hintEl.textContent = 'first solve warms the solver tables';
     // let the message paint before the (blocking) table build + search
     setTimeout(function () {
-      var t0 = Date.now();
       var st = cl.assemble(buildFaceState());
       if (!st) {
         msgEl.textContent = 'CV failed';
         hintEl.textContent = 'the reads don\'t form a legal cube — scan again';
         return;
       }
-      cl.setProgress(function (nodes, now, cur) {
-        var s = Math.round((now - t0) / 1000);
-        var best = cur && cur.best < 1e9 ? cur.best : null;
-        msgEl.textContent = 'Solving… ' + s + 's' + (best ? ' · best so far ' + best + ' moves' : '');
-        hintEl.textContent = 'complex states take up to ' + Math.round(SOLVE_BUDGET / 1000) + 's';
-      });
-      // phase A: a valid solution fast (usually < 2s) — the floor answer + search seed
-      var seed = cl.fastSolve(st, 1500);
-      var seedLen = seed ? seed.split(' ').length : 0;
-      // phase B: optimal search within the remaining budget
-      var sol = cl.solve(st, Math.max(1000, SOLVE_BUDGET - (Date.now() - t0)), seedLen);
-      var ms = Date.now() - t0;
-      cl.setProgress(null);
-      var answer, label;
-      if (sol) { answer = sol; label = cl._timedOut() ? 'best within 10s' : 'optimal'; }
-      else if (seed) { answer = seed; label = 'near-optimal (complex state)'; }
-      else {
-        msgEl.textContent = 'CV failed';
-        hintEl.textContent = 'could not find a solution in 10s — scan again';
-        return;
-      }
-      resultEl.style.display = 'flex';
-      $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
-      $('moves').textContent = answer;
-      showStepper(answer, st);
-      $('resMeta').textContent = st;
-      netCanvas(st);
+      solveAndShow(st);
     }, 80);
   }
 
@@ -343,6 +362,8 @@
   }
 
   $('begin').onclick = begin;
+  $('testBtn').onclick = runTest;
+  $('testAgain').onclick = function () { resultEl.style.display = 'none'; runTest(); };
   $('again').onclick = function () {
     resultEl.style.display = 'none';
     captured = {}; stable = null; stableCount = 0; updateChips();

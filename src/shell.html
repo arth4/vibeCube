@@ -49,6 +49,7 @@
     <h1>Rubik Scanner</h1>
     <p class="small">Hold the cube in front of the camera. The app tells you which face to show next and where it is.</p>
     <button id="begin">Start Camera</button>
+    <button id="testBtn" style="background:#3a3a46">Test: random cube</button>
   </div>
 
   <div id="result">
@@ -66,7 +67,10 @@
     <div id="moves"></div>
     <canvas id="net" width="360" height="240"></canvas>
     <p class="small" id="resMeta"></p>
-    <button id="again">Scan again</button>
+    <div style="display:flex; gap:10px; flex-wrap:wrap; justify-content:center">
+      <button id="again">Scan again</button>
+      <button id="testAgain" style="background:#3a3a46">Random again</button>
+    </div>
   </div>
 </div>
 
