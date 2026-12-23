@@ -1,0 +1,94 @@
+// Simulates the phone UI flow in Node: stubs DOM + Worker, runs the REAL ui.js
+// with the REAL cubelib, fires the "Test: random cube" button, and verifies the
+// result screen actually gets populated (title, moves, front view, net, stepper)
+// and that the answer solves the state. Catches wiring bugs like onDone(d) vs
+// onDone(d.sol, d.seed, ...).
+const fs = require('fs');
+
+// ---------- minimal DOM stub ----------
+function ctxStub(canvas) {
+  const c = {};
+  const count = (n) => { canvas._draws = (canvas._draws || 0) + n; };
+  c.clearRect = () => {}; c.fillRect = () => count(1); c.strokeRect = () => count(1);
+  c.beginPath = () => {}; c.moveTo = () => {}; c.lineTo = () => {}; c.arcTo = () => {};
+  c.arc = () => {}; c.closePath = () => {}; c.fill = () => count(1); c.stroke = () => {};
+  c.drawImage = () => {};
+  return c;
+}
+const els = {};
+function makeEl(id) {
+  const el = {
+    id, style: {}, textContent: '', innerHTML: '', className: '', children: [], _handlers: {},
+    width: 0, height: 0,
+    appendChild(ch) { el.children.push(ch); },
+    addEventListener(t, fn) { el._handlers[t] = fn; },
+    getContext() { return el._ctx || (el._ctx = ctxStub(el)); },
+  };
+  return el;
+}
+global.document = {
+  getElementById: (id) => els[id] || (els[id] = makeEl(id)),
+  createElement: (t) => makeEl('dyn_' + t),
+  scripts: [],
+};
+global.window = global;
+global.requestAnimationFrame = (fn) => setTimeout(fn, 16);
+
+// real cubelib on window (main-thread instance) + the string build.js embeds
+eval(fs.readFileSync(__dirname + '/../src/cubelib.js', 'utf8'));
+global.__CUBLIB_SRC = fs.readFileSync(__dirname + '/../src/cubelib.js', 'utf8');
+
+// ---------- fake Worker executing the real worker source ----------
+let lastBlobSrc = null;
+global.Blob = class { constructor(parts) { lastBlobSrc = parts.join(''); } };
+global.URL = { createObjectURL: () => 'blob:fake' };
+global.Worker = class {
+  constructor() {
+    const src = lastBlobSrc;
+    this.onmessage = null; this.onerror = null;
+    const self = { postMessage: (m) => setTimeout(() => this.onmessage && this.onmessage({ data: m }), 0) };
+    const run = (s) => { eval(src); }; // direct eval: `self` resolves to the fake self
+    run(self);
+    self.cubelib = globalThis.cubelib; // real worker: IIFE attaches to self (globalThis)
+    this._self = self;
+  }
+  postMessage(d) { setTimeout(() => this._self.onmessage && this._self.onmessage({ data: d }), 0); }
+};
+
+// ---------- run the real ui.js ----------
+eval(fs.readFileSync(__dirname + '/../src/ui.js', 'utf8'));
+const cl = globalThis.cubelib;
+function applySeq(a, sol) {
+  a = a.split('');
+  for (const tok of sol.split(' ')) a = cl.applyMovePerm(a, cl.MOVES.find(m => m.name === tok).perm);
+  return a.join('');
+}
+const wait = (ms) => new Promise(r => setTimeout(r, ms));
+let failed = 0;
+const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); if (!cond) failed = 1; };
+
+(async () => {
+  check(typeof els.testBtn.onclick === 'function', 'test button wired');
+  els.testBtn.onclick(); // "Test: random cube"
+  let state = null;
+  for (let i = 0; i < 900; i++) { // 90 s cap
+    await wait(100);
+    if (els.result.style.display === 'flex') { state = els.resMeta.textContent; break; }
+    if (els.msg.textContent === 'Solver error') { console.log('worker said:', els.hint.textContent); break; }
+  }
+  check(els.result.style.display === 'flex', 'result screen shown (no error, in time)');
+  check(/^Solution · \d+ moves · (optimal|best within 10s|near-optimal)/.test(els.resTitle.textContent),
+    'title: ' + JSON.stringify(els.resTitle.textContent));
+  const sol = els.moves.textContent;
+  check(typeof sol === 'string' && sol.length > 0, 'moves listed: ' + JSON.stringify(sol));
+  check(els.frontView._draws > 0, 'front view drawn (' + (els.frontView._draws || 0) + ' fills)');
+  check(els.net._draws > 0, 'net drawn (' + (els.net._draws || 0) + ' fills)');
+  check(els.stepCount.textContent.length > 0, 'stepper counter: ' + JSON.stringify(els.stepCount.textContent));
+  if (state && sol) check(cl.isSolved(applySeq(state, sol)), 'solution round-trips to solved');
+  // one tap advances the stepper
+  const before = els.stepCount.textContent;
+  els.stepCard._handlers.click({ target: {} });
+  check(els.stepCount.textContent !== before, 'tap advances stepper (' + before + ' -> ' + els.stepCount.textContent + ')');
+  console.log(failed ? 'UI SIM FAILED' : 'UI SIM PASSED');
+  process.exit(failed);
+})();

@@ -1228,7 +1228,7 @@
   // the bar sweeps, the "best so far" text ticks, and the UI never freezes.
   // The worker keeps the pruning tables warm for every later solve.
   var solverWorker = null;
-  function workerSolve(st, fastMs, maxMs, onProg, onDone) {
+  function workerSolve(st, fastMs, maxMs, onProg, onDone, onError) {
     if (!solverWorker) {
       var pump = 'self.onmessage=function(e){'
         + 'var d=e.data,last=0,cl=self.cubelib;'
@@ -1244,8 +1244,9 @@
     solverWorker.onmessage = function (e) {
       var d = e.data;
       if (d.t === 'p') onProg(d);
-      else if (d.t === 'done') onDone(d);
+      else if (d.t === 'done') onDone(d.sol, d.seed, d.timeout, d.ms);
     };
+    solverWorker.onerror = function (e) { onError(e); };
     solverWorker.postMessage({ st: st, fastMs: fastMs, maxMs: maxMs });
   }
 
@@ -1293,7 +1294,14 @@
       }, 80);
       return;
     }
-    workerSolve(st, 1500, SOLVE_BUDGET, function (p) { best = p.best; }, done);
+    function err(e) {
+      solved = true;
+      startEl.style.display = 'flex'; // retry path
+      msgEl.textContent = 'Solver error';
+      hintEl.textContent = String((e && e.message) || e);
+    }
+    try { workerSolve(st, 1500, SOLVE_BUDGET, function (p) { best = p.best; }, done, err); }
+    catch (e) { err(e); }
   }
 
   function runTest() { // test mode: skip the camera, solve a random state
