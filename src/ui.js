@@ -8,6 +8,46 @@
   var cl = window.cubelib;
   var $ = function (id) { return document.getElementById(id); };
   var video = $('video'), startEl = $('start'), resultEl = $('result');
+  var stepCard = $('stepCard'), stepCount = $('stepCount'), stepBig = $('stepBig'),
+      stepFace = $('stepFace'), stepTurn = $('stepTurn'), nextBtn = $('nextBtn'), backBtn = $('backBtn');
+  var STEP_FACE = { U: 'TOP', D: 'BOTTOM', F: 'FRONT', B: 'BACK', L: 'LEFT', R: 'RIGHT' };
+  var TURN_WORD = { '': 'a quarter turn, clockwise', "'": 'a quarter turn, counter-clockwise', '2': 'a half turn (180°)' };
+  var stepMoves = [], stepIdx = 0, stepDone = false;
+
+  function renderStep() {
+    if (stepDone || stepMoves.length === 0) {
+      stepCount.textContent = stepMoves.length ? stepMoves.length + ' / ' + stepMoves.length : '';
+      stepBig.textContent = '✓';
+      stepFace.textContent = stepMoves.length ? 'All done — cube solved!' : 'Already solved!';
+      stepTurn.textContent = '';
+      nextBtn.textContent = 'done ✓';
+      return;
+    }
+    var tok = stepMoves[stepIdx], f = tok[0], mod = tok.length > 1 ? tok[1] : '';
+    stepCount.textContent = (stepIdx + 1) + ' / ' + stepMoves.length;
+    stepBig.textContent = tok;
+    stepFace.textContent = STEP_FACE[f] + ' face (' + FACE_WORD[f].toLowerCase() + ')';
+    stepTurn.textContent = 'Turn ' + TURN_WORD[mod] + ' — as seen from that face';
+    nextBtn.textContent = stepIdx === stepMoves.length - 1 ? 'done ✓' : 'next →';
+  }
+  function stepNext() {
+    if (!stepMoves.length) return;
+    if (stepIdx < stepMoves.length - 1) stepIdx++;
+    else stepDone = true;
+    renderStep();
+  }
+  function stepBack() {
+    if (stepDone) { stepDone = false; renderStep(); return; }
+    if (stepIdx > 0) stepIdx--;
+    renderStep();
+  }
+  function showStepper(sol) {
+    stepMoves = sol ? sol.split(' ') : [];
+    stepIdx = 0; stepDone = false;
+    renderStep();
+  }
+  stepCard.addEventListener('click', function (e) { if (e.target !== backBtn) stepNext(); });
+  backBtn.addEventListener('click', stepBack);
   var msgEl = $('msg'), hintEl = $('hint'), topEl = $('top');
 
   var FACE_HEX = { W: '#f4f4ec', Y: '#ffd500', O: '#ff7b00', R: '#d32f2f', G: '#1e9e30', B: '#1565c0' };
@@ -228,6 +268,7 @@
       resultEl.style.display = 'flex';
       $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
       $('moves').textContent = answer;
+      showStepper(answer);
       $('resMeta').textContent = st;
       netCanvas(st);
     }, 80);
