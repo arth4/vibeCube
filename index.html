@@ -18,6 +18,8 @@
             background:#000a; padding:10px 16px; border-radius:12px; max-width:92%; font-size:19px; font-weight:600;
             box-shadow:0 0 0 2px #fff3; pointer-events:none; }
   #hint { font-size:15px; color:#9fe8ff; margin-top:4px; }
+  #barWrap { width:220px; height:8px; background:#333; border-radius:4px; margin:8px auto 0; overflow:hidden; }
+  #bar { height:100%; width:0%; background:#2f7df6; transition:width .3s linear; }
   #start, #result { position:absolute; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center;
             justify-content:center; gap:18px; background:#111f; padding:24px; text-align:center; }
   button { font-size:20px; font-weight:700; padding:14px 26px; border-radius:14px; border:0; background:#2f7df6; color:#fff; }
@@ -44,7 +46,7 @@
 <div id="wrap">
   <video id="video" playsinline autoplay muted></video>
   <div id="top"></div>
-  <div id="status"><div id="msg">Tap Start Camera</div><div id="hint"></div></div>
+  <div id="status"><div id="msg">Tap Start Camera</div><div id="hint"></div><div id="barWrap"><div id="bar"></div></div></div>
 
   <div id="start">
     <h1>Rubik Scanner</h1>
@@ -1021,7 +1023,7 @@
   }
   stepCard.addEventListener('click', function (e) { if (e.target !== backBtn) stepNext(); });
   backBtn.addEventListener('click', stepBack);
-  var msgEl = $('msg'), hintEl = $('hint'), topEl = $('top');
+  var msgEl = $('msg'), hintEl = $('hint'), topEl = $('top'), barEl = $('bar');
 
   var FACE_HEX = { W: '#f4f4ec', Y: '#ffd500', O: '#ff7b00', R: '#d32f2f', G: '#1e9e30', B: '#1565c0' };
   var FACE_WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
@@ -1221,6 +1223,7 @@
       var best = cur && cur.best < 1e9 ? cur.best : null;
       msgEl.textContent = 'Solving… ' + s + 's' + (best ? ' · best so far ' + best + ' moves' : '');
       hintEl.textContent = 'complex states take up to ' + Math.round(SOLVE_BUDGET / 1000) + 's';
+      barEl.style.width = Math.min(100, (now - t0) / SOLVE_BUDGET * 100) + '%';
     });
     // phase A: a valid solution fast (usually < 2s) — the floor answer + search seed
     var seed = cl.fastSolve(st, 1500);
@@ -1235,8 +1238,10 @@
     else {
       msgEl.textContent = 'No solution in 10s';
       hintEl.textContent = 'try again';
+      barEl.style.width = '100%';
       return;
     }
+    barEl.style.width = '100%';
     resultEl.style.display = 'flex';
     $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
     $('moves').textContent = answer;
@@ -1246,6 +1251,8 @@
   }
 
   function runTest() { // test mode: skip the camera, solve a random state
+    running = false;
+    barEl.style.width = '0%';
     msgEl.textContent = 'Solving…';
     hintEl.textContent = 'random cube';
     setTimeout(function () { solveAndShow(randomState()); }, 80);
@@ -1253,6 +1260,7 @@
 
   function finish() {
     running = false;
+    barEl.style.width = '0%';
     msgEl.textContent = 'Solving…';
     hintEl.textContent = 'first solve warms the solver tables';
     // let the message paint before the (blocking) table build + search
