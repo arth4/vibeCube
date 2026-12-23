@@ -26,9 +26,10 @@ if (fs.existsSync(ref)) {
 for (const n of [1, 2, 4, 8, 10, 14, 18, 20]) {
   const s = scr(n);
   let t1 = Date.now();
-  const sol = cl.solve(s);
+  const sol = cl.solve(s, 120000); // per-case budget: the bench can never hang
   const ms = Date.now() - t1;
   const ok = sol != null && cl.isSolved(applySeq(s.split(''), sol));
-  console.log(n + 'm:', JSON.stringify(sol), ms + 'ms', ok ? 'ok' : 'FAIL', 'nodes=' + cl._nodes());
+  const status = ok ? 'ok' : (sol == null && cl._timedOut() ? 'TIMEOUT (120s budget)' : 'FAIL');
+  console.log(n + 'm:', JSON.stringify(sol), ms + 'ms', status, 'nodes=' + cl._nodes());
   cl._resetNodes();
 }
