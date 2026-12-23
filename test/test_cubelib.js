@@ -60,7 +60,7 @@ else if (!cl.isSolved(applySeq(s54.split(''), sol.split(' ')))) { console.log('R
 for (let r = 0; r < 5; r++) {
   let st = cl.SOLVED.split('');
   for (let k = 0; k < 12; k++) st = cl.applyMovePerm(st, cl.MOVES[(Math.random() * 18) | 0].perm);
-  const s = cl.solve(st.join(''));
+  const s = cl.solve(st.join(''), 30000); // budgeted: keeps the suite bounded on pathological scrambles
   if (!s || !cl.isSolved(applySeq(st, s.split(' ')))) { console.log('scram' + r, 'FAILED'); failed++; }
   else console.log('scram' + r + ': ' + s.split(' ').length + ' moves ok');
 }
