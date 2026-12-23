@@ -3,6 +3,10 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import http.server
 
 t0 = time.time()
+_tbig = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'tables', 'pruning_kociemba.npz')
+if not os.path.exists(_tbig) or os.path.getsize(_tbig) < 1_000_000_000:
+    print(f'WARNING: pruning tables missing/incomplete ({_tbig}) - '
+          'regenerating from scratch, this can take 10+ minutes', flush=True)
 from cube_solver import Cube, Kociemba
 from cube_verify import apply_move, monochromatic
 solver = Kociemba()
@@ -25,8 +29,11 @@ class H(http.server.BaseHTTPRequestHandler):
     def do_POST(self):
         s54 = self.rfile.read(int(self.headers['Content-Length'])).decode().strip()
         t0 = time.time()
-        sol = solver.solve(Cube(repr=to_repr(s54)), optimal=True)
-        out = json.dumps({'sol': sol, 'ms': int((time.time() - t0) * 1000),
+        print('solve start', flush=True)
+        sol = str(solver.solve(Cube(repr=to_repr(s54)), optimal=True))
+        ms = int((time.time() - t0) * 1000)
+        print(f'solve done in {ms} ms (state={s54})', flush=True)
+        out = json.dumps({'sol': sol, 'ms': ms,
                           'verified': replay_ok(s54, sol)})
         self.send_response(200)
         self.send_header('Content-Type', 'application/json')

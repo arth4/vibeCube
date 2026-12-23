@@ -45,12 +45,16 @@ def kill_on_port():
 
 def start_daemon(timeout=600):
     kill_on_port()
-    kwargs = dict(stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+    log = open(os.path.join(HERE, 'daemon.log'), 'a')  # daemon stdout+stderr land here
+    kwargs = dict(stdout=log, stderr=log, stdin=subprocess.DEVNULL)
     if os.name == 'nt':
         kwargs['creationflags'] = 0x00000008 | 0x00000200  # DETACHED | NEW_PROCESS_GROUP
     else:
         kwargs['start_new_session'] = True
-    subprocess.Popen([sys.executable or 'python', os.path.join(HERE, 'solver_daemon.py')], **kwargs)
+    # cwd=HERE: the C solver resolves its pruning tables relative to the CWD,
+    # so the daemon must run from desktop/ where tables/ lives
+    subprocess.Popen([sys.executable or 'python', os.path.join(HERE, 'solver_daemon.py')],
+                     cwd=HERE, **kwargs)
     t0 = time.time()
     print('starting warm solver (one-time table load)...', flush=True)
     while time.time() - t0 < timeout:

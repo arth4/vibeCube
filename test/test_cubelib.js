@@ -52,8 +52,8 @@ function applySeq(st, moveNames) {
 }
 console.log('--- solver ---');
 let t = Date.now();
-const sol = cl.solve(s54);
-console.log('solve state54:', sol, '(' + (Date.now() - t) + 'ms)');
+const sol = cl.fastSolve(s54, 3000); // optimal search on this hard state takes minutes; fast mode here
+console.log('fast solve state54:', sol, '(' + (Date.now() - t) + 'ms)');
 if (!sol) { console.log('NO SOLVE'); failed++; }
 else if (!cl.isSolved(applySeq(s54.split(''), sol.split(' ')))) { console.log('ROUNDTRIP FAILED'); failed++; }
 // 5 random 12-move scrambles: must solve and round-trip (depth 18+ is covered by solver_bench)

@@ -190,6 +190,7 @@
     x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath();
   }
 
+  var SOLVE_BUDGET = 10000; // the answer always arrives within this, hard state or not
   function finish() {
     running = false;
     msgEl.textContent = 'Solving…';
@@ -203,12 +204,30 @@
         hintEl.textContent = 'the reads don\'t form a legal cube — scan again';
         return;
       }
-      var sol = cl.solve(st);
+      cl.setProgress(function (nodes, now, cur) {
+        var s = Math.round((now - t0) / 1000);
+        var best = cur && cur.best < 1e9 ? cur.best : null;
+        msgEl.textContent = 'Solving… ' + s + 's' + (best ? ' · best so far ' + best + ' moves' : '');
+        hintEl.textContent = 'complex states take up to ' + Math.round(SOLVE_BUDGET / 1000) + 's';
+      });
+      // phase A: a valid solution fast (usually < 2s) — the floor answer + search seed
+      var seed = cl.fastSolve(st, 1500);
+      var seedLen = seed ? seed.split(' ').length : 0;
+      // phase B: optimal search within the remaining budget
+      var sol = cl.solve(st, Math.max(1000, SOLVE_BUDGET - (Date.now() - t0)), seedLen);
       var ms = Date.now() - t0;
-      if (!sol) { msgEl.textContent = 'CV failed'; hintEl.textContent = 'state is legal but unsolvable — scan again'; return; }
+      cl.setProgress(null);
+      var answer, label;
+      if (sol) { answer = sol; label = cl._timedOut() ? 'best within 10s' : 'optimal'; }
+      else if (seed) { answer = seed; label = 'near-optimal (complex state)'; }
+      else {
+        msgEl.textContent = 'CV failed';
+        hintEl.textContent = 'could not find a solution in 10s — scan again';
+        return;
+      }
       resultEl.style.display = 'flex';
-      $('resTitle').textContent = 'Solution · ' + sol.split(' ').length + ' moves · ' + ms + ' ms';
-      $('moves').textContent = sol;
+      $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
+      $('moves').textContent = answer;
       $('resMeta').textContent = st;
       netCanvas(st);
     }, 80);

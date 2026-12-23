@@ -478,11 +478,23 @@
 
   // ---------------- search ----------------
   var _nodes = 0, _buf = [];
+  var _progFn = null, _nodesSinceProg = 0, _lastProg = 0, _deadline = 0, _stop = false, _cur = null;
+  function setProgress(fn) { _progFn = fn; } // fn(nodes, nowMs, {bound, best})
+  function progTick() { // call instead of bare _nodes++ in the DFS hot loops
+    _nodes++;
+    if (!_progFn && !_deadline) return;
+    if (++_nodesSinceProg < 200000) return;
+    _nodesSinceProg = 0;
+    var now = Date.now();
+    if (now >= _deadline) { _stop = true; return; }
+    if (_progFn && now - _lastProg >= 1000) { _lastProg = now; _progFn(_nodes, now, _cur); }
+  }
 
   // enumerate phase-1 (18-move) solutions of exactly `bound` length,
   // calling onSol() at each (path[0..bound-1] holds the solution)
   function p1DFS(ps, g, bound, prev, path, onSol) {
-    _nodes++;
+    progTick();
+    if (_stop) return;
     if (g === bound) { if (inG1(ps)) onSol(); return; }
     if (inG1(ps)) return; // discard rule: this prefix is a shorter phase-1 solution,
                            // already handled (or superseded) at bound = g
@@ -496,9 +508,38 @@
     }
   }
 
+  // a VALID (not optimal) phase-2: always take the unvisited G1 move with the
+  // lowest h2. Visited-guarded so it terminates; null if it gets stuck (>60 steps
+  // or no unvisited successor). Milliseconds — used to seed a fast answer.
+  function greedyP2(startPs) {
+    var ps = startPs, prev = -1, path = [], seen = {}, steps = 0;
+    while (!isSolvedPs(ps)) {
+      if (++steps > 60) return null;
+      var key0 = coordCP(ps) * 967680 + coordMSEP(ps) * 24 + coordEEP(ps);
+      seen[key0] = 1;
+      var hmin = 99, pick = -1, pickNxt = null;
+      for (var i = 0; i < G1_MOVES.length; i++) {
+        var m = G1_MOVES[i];
+        if (m === INV_IDX[prev]) continue;
+        var nxt = new Array(20);
+        for (var k = 0; k < 20; k++) nxt[k] = trans[k][ps[k] * 18 + m];
+        var h = h2(nxt);
+        var key = coordCP(nxt) * 967680 + coordMSEP(nxt) * 24 + coordEEP(nxt);
+        if (seen[key]) continue;
+        if (h < hmin) { hmin = h; pick = m; pickNxt = nxt; }
+      }
+      if (pick < 0) return null;
+      path.push(pick);
+      prev = pick;
+      ps = pickNxt;
+    }
+    return path;
+  }
+
   // first phase-2 (G1-move) solution at exactly `limit` depth, or false
   function p2DFS(ps, g, limit, prev, path) {
-    _nodes++;
+    progTick();
+    if (_stop) return false;
     if (g === limit) return isSolvedPs(ps);
     if (h2(ps) > limit - g) return false;
     for (var i = 0; i < G1_MOVES.length; i++) {
@@ -526,15 +567,25 @@
   // from each, keep the shortest total (stops once l1 >= best total).
   // (cp, msep, eep) uniquely determines a G1 state, so phase-2 solves are
   // deduplicated per triple; the cp_eep distance fast-rejects hopeless ones.
-  function solve(state54) {
+  // optimal two-phase search (Kociemba guarantees the optimum is <= 20 HTM).
+  // maxMs (optional): time budget in ms; when it hits, returns the best solution
+  // found so far (optimality no longer proven) or null.
+  // seedLen (optional): length of a known valid solution — bounds the search to
+  // strictly better totals (and keeps the bound loop <= 20).
+  function solve(state54, maxMs, seedLen) {
     buildTables();
     var ps = toPieceState(state54);
     if (!ps) return null;
     if (isSolvedPs(ps)) return '';
-    var best = null, bestLen = 1e9;
+    var bestLen = Math.min(21, seedLen || 21);
+    var best = null;
     var bound = h1(ps), path = new Array(30);
     var p2cache = {}; // (cp,msep,eep) -> optimal phase-2 (bound-independent)
+    _deadline = maxMs ? Date.now() + maxMs : 0;
+    _stop = false;
+    _cur = { bound: bound, best: bestLen };
     function onSol() { // path[0..bound-1] = one phase-1 solution; process at the leaf
+      if (_stop) return;
       var ps2 = ps;
       for (var i = 0; i < bound; i++) ps2 = applyMovePs(ps2, path[i]);
       var cp = coordCP(ps2), ms = coordMSEP(ps2), ee = coordEEP(ps2);
@@ -545,16 +596,65 @@
       var total = bound + p2.length;
       if (total < bestLen) {
         bestLen = total;
+        _cur.best = bestLen;
         best = new Array(bound + p2.length);
         for (var j = 0; j < bound; j++) best[j] = path[j];
         for (var k = 0; k < p2.length; k++) best[bound + k] = p2[k];
       }
     }
     for (;;) {
-      if (bound >= bestLen) break;
+      if (_stop || bound >= bestLen) break;
+      _cur.bound = bound;
       p1DFS(ps, 0, bound, -1, path, onSol);
       bound++;
     }
+    _cur = null;
+    if (!best) return null;
+    return best.map(function (m) { return MOVES[m].name; }).join(' ');
+  }
+
+  // fast (suboptimal) mode: phase-1 at the h1 bound (h1..h1+2 if the heuristic
+  // is loose) + optimal phase-2. Seconds instead of minutes; usually within
+  // 1-2 moves of optimal, <= 20 HTM.
+  function fastSolve(state54, maxMs) {
+    buildTables();
+    var ps = toPieceState(state54);
+    if (!ps) return null;
+    if (isSolvedPs(ps)) return '';
+    // h1 can be several below the true phase-1 minimum, so scan bounds h..h+5;
+    // at the first bound with leaves, sample up to 4 and keep the best total.
+    var h = h1(ps), path = new Array(30);
+    _deadline = maxMs ? Date.now() + maxMs : 0;
+    _stop = false;
+    _cur = { bound: h, best: 1e9 };
+    var best = null, bestLen = 1e9;
+    for (var bound = h; bound < h + 6; bound++) {
+      if (_stop) break;
+      _cur.bound = bound;
+      var seen = 0;
+      var onSol = (function (b) {
+        return function () {
+          if (_stop || seen >= 4) return;
+          seen++;
+          var ps2 = ps;
+          for (var i = 0; i < b; i++) ps2 = applyMovePs(ps2, path[i]);
+          var p2 = p2Solve(ps2, 14); // optimal phase-2 (G1 diameter <= 14)
+          if (!p2) p2 = greedyP2(ps2); // budget killed p2Solve: a valid fallback
+          if (!p2) return;
+          var total = b + p2.length;
+          if (total < bestLen) {
+            bestLen = total;
+            _cur.best = total;
+            best = new Array(total);
+            for (var j = 0; j < b; j++) best[j] = path[j];
+            for (var k = 0; k < p2.length; k++) best[b + k] = p2[k];
+          }
+        };
+      })(bound);
+      p1DFS(ps, 0, bound, -1, path, onSol);
+      if (best) break; // first bound that yields a solution is the answer
+    }
+    _cur = null;
     if (!best) return null;
     return best.map(function (m) { return MOVES[m].name; }).join(' ');
   }
@@ -753,7 +853,7 @@
   }
 
   var api = {
-    solve: solve, toPieceState: toPieceState, isSolved: isSolved, isSolvedPs: isSolvedPs,
+    solve: solve, fastSolve: fastSolve, toPieceState: toPieceState, isSolved: isSolved, isSolvedPs: isSolvedPs,
     applyMovePerm: applyMovePerm, applyMovePs: applyMovePs, inG1: inG1,
     MOVES: MOVES, SOLVED: SOLVED, GOAL: GOAL,
     hsv: hsv, nameColor: nameColor, stickerAt: stickerAt,
@@ -761,6 +861,8 @@
     COLOR_FOR_FACE: COLOR_FOR_FACE, buildTables: buildTables,
     CORNERS: CORNERS, EDGES: EDGES,
     _h1: h1, _h2: h2, _tables: function () { return T; },
+    setProgress: setProgress, _timedOut: function () { return _stop; },
+    _p1DFS: p1DFS, _p2Solve: p2Solve,
     _coord: { CO: coordCO, EO: coordEO, EEC: coordEEC, CP: coordCP, MSEP: coordMSEP, EEP: coordEEP },
     _nodes: function () { return _nodes; }, _resetNodes: function () { _nodes = 0; }
   };
@@ -962,6 +1064,7 @@
     x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.closePath();
   }
 
+  var SOLVE_BUDGET = 10000; // the answer always arrives within this, hard state or not
   function finish() {
     running = false;
     msgEl.textContent = 'Solving…';
@@ -975,12 +1078,30 @@
         hintEl.textContent = 'the reads don\'t form a legal cube — scan again';
         return;
       }
-      var sol = cl.solve(st);
+      cl.setProgress(function (nodes, now, cur) {
+        var s = Math.round((now - t0) / 1000);
+        var best = cur && cur.best < 1e9 ? cur.best : null;
+        msgEl.textContent = 'Solving… ' + s + 's' + (best ? ' · best so far ' + best + ' moves' : '');
+        hintEl.textContent = 'complex states take up to ' + Math.round(SOLVE_BUDGET / 1000) + 's';
+      });
+      // phase A: a valid solution fast (usually < 2s) — the floor answer + search seed
+      var seed = cl.fastSolve(st, 1500);
+      var seedLen = seed ? seed.split(' ').length : 0;
+      // phase B: optimal search within the remaining budget
+      var sol = cl.solve(st, Math.max(1000, SOLVE_BUDGET - (Date.now() - t0)), seedLen);
       var ms = Date.now() - t0;
-      if (!sol) { msgEl.textContent = 'CV failed'; hintEl.textContent = 'state is legal but unsolvable — scan again'; return; }
+      cl.setProgress(null);
+      var answer, label;
+      if (sol) { answer = sol; label = cl._timedOut() ? 'best within 10s' : 'optimal'; }
+      else if (seed) { answer = seed; label = 'near-optimal (complex state)'; }
+      else {
+        msgEl.textContent = 'CV failed';
+        hintEl.textContent = 'could not find a solution in 10s — scan again';
+        return;
+      }
       resultEl.style.display = 'flex';
-      $('resTitle').textContent = 'Solution · ' + sol.split(' ').length + ' moves · ' + ms + ' ms';
-      $('moves').textContent = sol;
+      $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
+      $('moves').textContent = answer;
       $('resMeta').textContent = st;
       netCanvas(st);
     }, 80);

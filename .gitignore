@@ -3,3 +3,4 @@ desktop/tables/
 desktop/__pycache__/
 __pycache__/
 tables/
+desktop/daemon.log
