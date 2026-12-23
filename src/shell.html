@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Cube Scanner</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { height:100%; background:#111; color:#fff; font-family:system-ui,Arial,sans-serif; overflow:hidden; }
+  #wrap { position:relative; width:100%; height:100%; }
+  #video { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+  #top { position:absolute; top:0; left:0; right:0; padding:env(safe-area-inset-top) 10px 8px;
+         background:linear-gradient(#000c,#0000); display:flex; gap:6px; justify-content:center; flex-wrap:wrap; z-index:5; }
+  .chip { min-width:34px; height:34px; border-radius:8px; display:flex; align-items:center; justify-content:center;
+          font-weight:700; border:2px solid #555; background:#0008; font-size:15px; }
+  .chip.done { border-color:#0f0; }
+  #status { position:absolute; left:50%; top:16%; transform:translateX(-50%); z-index:6; text-align:center;
+            background:#000a; padding:10px 16px; border-radius:12px; max-width:92%; font-size:19px; font-weight:600;
+            box-shadow:0 0 0 2px #fff3; pointer-events:none; }
+  #hint { font-size:15px; color:#9fe8ff; margin-top:4px; }
+  #start, #result { position:absolute; inset:0; z-index:20; display:flex; flex-direction:column; align-items:center;
+            justify-content:center; gap:18px; background:#111f; padding:24px; text-align:center; }
+  button { font-size:20px; font-weight:700; padding:14px 26px; border-radius:14px; border:0; background:#2f7df6; color:#fff; }
+  button:disabled { background:#555; }
+  #result { display:none; }
+  #moves { font-size:26px; font-weight:800; letter-spacing:1px; word-break:break-word; }
+  #net { max-width:92vw; max-height:34vh; }
+  .small { font-size:14px; color:#aaa; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <video id="video" playsinline autoplay muted></video>
+  <div id="top"></div>
+  <div id="status"><div id="msg">Tap Start Camera</div><div id="hint"></div></div>
+
+  <div id="start">
+    <h1>Rubik Scanner</h1>
+    <p class="small">Hold the cube in front of the camera. The app tells you which face to show next and where it is.</p>
+    <button id="begin">Start Camera</button>
+  </div>
+
+  <div id="result">
+    <h2 id="resTitle">Solved</h2>
+    <div id="moves"></div>
+    <canvas id="net" width="360" height="240"></canvas>
+    <p class="small" id="resMeta"></p>
+    <button id="again">Scan again</button>
+  </div>
+</div>
+
+<script>
+/*__CUBLIB__*/
+</script>
+<script>
+/*__UI__*/
+</script>
+</body>
+</html>
