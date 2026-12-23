@@ -23,10 +23,11 @@
     return st.join('');
   }
 
-  // the single view for every step: the 3x3 FRONT face (state54 base 18)
+  // the single view for every step: the 3x3 FRONT face (state54 base 18),
+  // with a 32px margin around it for the per-face motion arrows
   function drawFront(st) {
-    var S = 54, G = 4, O = 5, base = 18;
-    fCtx.clearRect(0, 0, 180, 180);
+    var S = 56, G = 4, O = 32, base = 18;
+    fCtx.clearRect(0, 0, 240, 240);
     for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
       fCtx.fillStyle = FACE_HEX[st[base + r * 3 + c]];
       roundRect(fCtx, O + c * (S + G), O + r * (S + G), S, S, 6); fCtx.fill();
@@ -34,29 +35,54 @@
     fCtx.strokeStyle = '#1118'; fCtx.lineWidth = 4;
     fCtx.strokeRect(O - 2, O - 2, S * 3 + G * 2 + 4, S * 3 + G * 2 + 4);
   }
-  // rotation arc over the front view, only meaningful when the front itself turns
-  function frontArc(mod) {
-    var D = Math.PI / 180, R = 60, cx = 90, cy = 90;
-    fCtx.lineCap = 'round';
+  // per-face motion arrows: U/D get a straight arrow top/bottom, L/R one on the
+  // left/right margin — all showing the visible motion of the turning layer's
+  // edge of the front, as seen from the front; F/B get a rotation arc over the
+  // face (B as viewed from the back, per the caption)
+  function frontArrow(tok) {
+    var face = tok[0], mod = tok.length > 1 ? tok[1] : '';
+    var x = fCtx, cx = 120, cy = 120, D = Math.PI / 180, L = 28;
+    x.lineCap = 'round';
     function headAt(a, b, ang) {
-      fCtx.fillStyle = '#fff'; fCtx.strokeStyle = '#111'; fCtx.lineWidth = 2;
-      fCtx.beginPath();
-      fCtx.moveTo(a, b);
-      fCtx.lineTo(a - 14 * Math.cos(ang - 0.5), b - 14 * Math.sin(ang - 0.5));
-      fCtx.lineTo(a - 14 * Math.cos(ang + 0.5), b - 14 * Math.sin(ang + 0.5));
-      fCtx.closePath(); fCtx.fill(); fCtx.stroke();
+      x.fillStyle = '#fff'; x.strokeStyle = '#111'; x.lineWidth = 2;
+      x.beginPath();
+      x.moveTo(a, b);
+      x.lineTo(a - 14 * Math.cos(ang - 0.5), b - 14 * Math.sin(ang - 0.5));
+      x.lineTo(a - 14 * Math.cos(ang + 0.5), b - 14 * Math.sin(ang + 0.5));
+      x.closePath(); x.fill(); x.stroke();
     }
-    function arcTip(a0, a1, ccw) {
-      fCtx.lineWidth = 7; fCtx.strokeStyle = '#111';
-      fCtx.beginPath(); fCtx.arc(cx, cy, R, a0 * D, a1 * D, ccw); fCtx.stroke();
-      fCtx.lineWidth = 3.5; fCtx.strokeStyle = '#fff';
-      fCtx.beginPath(); fCtx.arc(cx, cy, R, a0 * D, a1 * D, ccw); fCtx.stroke();
-      headAt(cx + R * Math.cos(a1 * D), cy + R * Math.sin(a1 * D),
-             ccw ? a1 * D - Math.PI / 2 : a1 * D + Math.PI / 2);
+    function line(a0, b0, a1, b1) {
+      x.lineWidth = 6; x.strokeStyle = '#111';
+      x.beginPath(); x.moveTo(a0, b0); x.lineTo(a1, b1); x.stroke();
+      x.lineWidth = 3; x.strokeStyle = '#fff';
+      x.beginPath(); x.moveTo(a0, b0); x.lineTo(a1, b1); x.stroke();
     }
-    if (mod === '2') { arcTip(-170, -10, false); arcTip(10, 170, false); }
-    else if (mod === "'") arcTip(20, -160, true);
-    else arcTip(-160, 20, false);
+    if (face === 'F' || face === 'B') {
+      var R = 64;
+      function arcTip(a0, a1, ccw) {
+        x.lineWidth = 7; x.strokeStyle = '#111';
+        x.beginPath(); x.arc(cx, cy, R, a0 * D, a1 * D, ccw); x.stroke();
+        x.lineWidth = 3.5; x.strokeStyle = '#fff';
+        x.beginPath(); x.arc(cx, cy, R, a0 * D, a1 * D, ccw); x.stroke();
+        headAt(cx + R * Math.cos(a1 * D), cy + R * Math.sin(a1 * D),
+               ccw ? a1 * D - Math.PI / 2 : a1 * D + Math.PI / 2);
+      }
+      if (mod === '2') { arcTip(-170, -10, false); arcTip(10, 170, false); }
+      else if (mod === "'") arcTip(20, -160, true);
+      else arcTip(-160, 20, false);
+      return;
+    }
+    if (face === 'U' || face === 'D') {
+      var y = face === 'U' ? 16 : 224;
+      var s = (face === 'U' ? -1 : 1) * (mod === "'" ? -1 : 1); // U: front-top strip goes left, D: front-bottom goes right
+      if (mod === '2') { line(cx - L, y, cx + L, y); headAt(cx - L, y, Math.PI); headAt(cx + L, y, 0); }
+      else { line(cx - L * s, y, cx + L * s, y); headAt(cx + L * s, y, s > 0 ? 0 : Math.PI); }
+    } else {
+      var xx = face === 'L' ? 16 : 224;
+      var s2 = mod === "'" ? -1 : 1; // L and R both push the front column down (un-primed)
+      if (mod === '2') { line(xx, cy - L, xx, cy + L); headAt(xx, cy - L, -Math.PI / 2); headAt(xx, cy + L, Math.PI / 2); }
+      else { line(xx, cy - L * s2, xx, cy + L * s2); headAt(xx, cy + L * s2, s2 > 0 ? Math.PI / 2 : -Math.PI / 2); }
+    }
   }
 
   function renderStep() {
@@ -64,9 +90,9 @@
     if (stepMoves.length) {
       // how the front should look AFTER this step (same view for every step)
       drawFront(stateUpto(stepDone ? stepMoves.length : stepIdx + 1));
-      if (tok && tok[0] === 'F') frontArc(tok.length > 1 ? tok[1] : '');
+      if (tok) frontArrow(tok);
     } else {
-      fCtx.clearRect(0, 0, 180, 180);
+      fCtx.clearRect(0, 0, 240, 240);
     }
     if (!tok) {
       stepCount.textContent = stepMoves.length ? stepMoves.length + ' / ' + stepMoves.length : '';
@@ -297,63 +323,92 @@
     return st.join('');
   }
 
-  function solveAndShow(st) {
+  // the search runs in a Web Worker so the page stays live while it works:
+  // the bar sweeps, the "best so far" text ticks, and the UI never freezes.
+  // The worker keeps the pruning tables warm for every later solve.
+  var solverWorker = null;
+  function workerSolve(st, fastMs, maxMs, onProg, onDone) {
+    if (!solverWorker) {
+      var pump = 'self.onmessage=function(e){'
+        + 'var d=e.data,last=0,cl=self.cubelib;'
+        + 'cl.buildTables();' // first solve warms up; the time budget covers solving only
+        + 'cl.setProgress(function(nodes,now,cur){if(now-last>200){last=now;self.postMessage({t:"p",best:(cur&&cur.best)||null});}});'
+        + 'var t0=Date.now(),seed=cl.fastSolve(d.st,d.fastMs),'
+        + 'sl=seed?seed.split(" ").length:0,sol=cl.solve(d.st,Math.max(1000,d.maxMs-(Date.now()-t0)),sl);'
+        + 'cl.setProgress(null);'
+        + 'self.postMessage({t:"done",sol:sol,seed:seed,timeout:cl._timedOut(),ms:Date.now()-t0});};';
+      solverWorker = new Worker(URL.createObjectURL(
+        new Blob([window.__CUBLIB_SRC, '\n', pump], { type: 'text/javascript' })));
+    }
+    solverWorker.onmessage = function (e) {
+      var d = e.data;
+      if (d.t === 'p') onProg(d);
+      else if (d.t === 'done') onDone(d);
+    };
+    solverWorker.postMessage({ st: st, fastMs: fastMs, maxMs: maxMs });
+  }
+
+  function solveAndShow(st, hint) {
+    startEl.style.display = 'none';
+    resultEl.style.display = 'none';
     var t0 = Date.now();
-    cl.setProgress(function (nodes, now, cur) {
-      var s = Math.round((now - t0) / 1000);
-      var best = cur && cur.best < 1e9 ? cur.best : null;
-      msgEl.textContent = 'Solving… ' + s + 's' + (best ? ' · best so far ' + best + ' moves' : '');
-      hintEl.textContent = 'complex states take up to ' + Math.round(SOLVE_BUDGET / 1000) + 's';
-      barEl.style.width = Math.min(100, (now - t0) / SOLVE_BUDGET * 100) + '%';
-    });
-    // phase A: a valid solution fast (usually < 2s) — the floor answer + search seed
-    var seed = cl.fastSolve(st, 1500);
-    var seedLen = seed ? seed.split(' ').length : 0;
-    // phase B: optimal search within the remaining budget
-    var sol = cl.solve(st, Math.max(1000, SOLVE_BUDGET - (Date.now() - t0)), seedLen);
-    var ms = Date.now() - t0;
-    cl.setProgress(null);
-    var answer, label;
-    if (sol) { answer = sol; label = cl._timedOut() ? 'best within 10s' : 'optimal'; }
-    else if (seed) { answer = seed; label = 'near-optimal (complex state)'; }
-    else {
-      msgEl.textContent = 'No solution in 10s';
-      hintEl.textContent = 'try again';
+    barEl.style.width = '0%';
+    hintEl.textContent = hint;
+    var best = 0, solved = false;
+    (function clock() { // wall-clock driven: paints even while the worker hammers
+      if (solved) return;
+      var el = Date.now() - t0;
+      barEl.style.width = Math.min(100, el / SOLVE_BUDGET * 100) + '%';
+      msgEl.textContent = 'Solving… ' + Math.round(el / 1000) + 's' + (best ? ' · best so far ' + best + ' moves' : '');
+      requestAnimationFrame(clock);
+    })();
+    function done(sol, seed, timedOut, ms) {
+      solved = true;
       barEl.style.width = '100%';
+      var answer, label;
+      if (sol) { answer = sol; label = timedOut ? 'best within 10s' : 'optimal'; }
+      // no better solution, and the search didn't time out => it proved nothing
+      // shorter exists => the fast-mode seed is itself the optimum
+      else if (seed) { answer = seed; label = timedOut ? 'near-optimal (complex state)' : 'optimal'; }
+      else {
+        startEl.style.display = 'flex';
+        msgEl.textContent = 'No solution in 10s';
+        hintEl.textContent = 'try again';
+        return;
+      }
+      resultEl.style.display = 'flex';
+      $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
+      $('moves').textContent = answer;
+      showStepper(answer, st);
+      $('resMeta').textContent = st;
+      netCanvas(st);
+    }
+    if (typeof Worker === 'undefined' || !window.__CUBLIB_SRC) {
+      // dev copy without the embedded lib: old blocking path (bar won't move)
+      setTimeout(function () {
+        var seed = cl.fastSolve(st, 1500);
+        var sol = cl.solve(st, Math.max(1000, SOLVE_BUDGET - (Date.now() - t0)), seed ? seed.split(' ').length : 0);
+        done(sol, seed, cl._timedOut(), Date.now() - t0);
+      }, 80);
       return;
     }
-    barEl.style.width = '100%';
-    resultEl.style.display = 'flex';
-    $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
-    $('moves').textContent = answer;
-    showStepper(answer, st);
-    $('resMeta').textContent = st;
-    netCanvas(st);
+    workerSolve(st, 1500, SOLVE_BUDGET, function (p) { best = p.best; }, done);
   }
 
   function runTest() { // test mode: skip the camera, solve a random state
     running = false;
-    barEl.style.width = '0%';
-    msgEl.textContent = 'Solving…';
-    hintEl.textContent = 'random cube';
-    setTimeout(function () { solveAndShow(randomState()); }, 80);
+    solveAndShow(randomState(), 'random cube');
   }
 
   function finish() {
     running = false;
-    barEl.style.width = '0%';
-    msgEl.textContent = 'Solving…';
-    hintEl.textContent = 'first solve warms the solver tables';
-    // let the message paint before the (blocking) table build + search
-    setTimeout(function () {
-      var st = cl.assemble(buildFaceState());
-      if (!st) {
-        msgEl.textContent = 'CV failed';
-        hintEl.textContent = 'the reads don\'t form a legal cube — scan again';
-        return;
-      }
-      solveAndShow(st);
-    }, 80);
+    var st = cl.assemble(buildFaceState());
+    if (!st) {
+      msgEl.textContent = 'CV failed';
+      hintEl.textContent = 'the reads don\'t form a legal cube — scan again';
+      return;
+    }
+    solveAndShow(st, 'first solve warms the solver tables');
   }
 
   function loop() { if (running && !reading) frame(); if (running) requestAnimationFrame(loop); }
