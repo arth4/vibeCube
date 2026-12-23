@@ -10,75 +10,42 @@
   var video = $('video'), startEl = $('start'), resultEl = $('result');
   var stepCard = $('stepCard'), stepCount = $('stepCount'), stepBig = $('stepBig'),
       stepFace = $('stepFace'), stepTurn = $('stepTurn'), nextBtn = $('nextBtn'), backBtn = $('backBtn'),
-      diagCan = $('stepDiagram'), dCtx = diagCan.getContext('2d');
+      netB = $('netBefore'), netA = $('netAfter');
   var STEP_FACE = { U: 'TOP', D: 'BOTTOM', F: 'FRONT', B: 'BACK', L: 'LEFT', R: 'RIGHT' };
-  var TURN_WORD = { '': 'a quarter turn, clockwise', "'": 'a quarter turn, counter-clockwise', '2': 'a half turn (180°)' };
+  var VIEW = { U: 'looking down from above', D: 'looking up from below', F: 'looking straight at the front',
+               B: 'looking straight at the back', L: 'looking at the left side', R: 'looking at the right side' };
   var stepMoves = [], stepIdx = 0, stepDone = false, stepState = null;
 
-  // the 9 stickers of face f in the state AFTER the steps taken so far
-  function faceStickers(f, upto) {
+  // state54 after the first k moves have been done
+  function stateUpto(k) {
     var st = stepState.split('');
-    for (var i = 0; i < upto; i++) st = cl.applyMovePerm(st, cl.MOVES.find(function (m) { return m.name === stepMoves[i]; }).perm);
-    var base = { U: 0, D: 9, F: 18, B: 27, L: 36, R: 45 }[f];
-    var out = [];
-    for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) out.push(st[base + r * 3 + c]);
-    return out;
-  }
-  function head(x, y, a) { // filled arrowhead at (x,y) pointing along angle a
-    dCtx.beginPath();
-    dCtx.moveTo(x, y);
-    dCtx.lineTo(x - 15 * Math.cos(a - 0.45), y - 15 * Math.sin(a - 0.45));
-    dCtx.lineTo(x - 15 * Math.cos(a + 0.45), y - 15 * Math.sin(a + 0.45));
-    dCtx.closePath(); dCtx.fill();
-  }
-  function drawArrow(mod) {
-    // canvas angles: 0 = right, increasing = clockwise on screen
-    var R = 72, cx = 75, cy = 75, D = Math.PI / 180;
-    dCtx.lineCap = 'round';
-    function arc(a0, a1, ccw) {
-      dCtx.lineWidth = 11; dCtx.strokeStyle = '#111';
-      dCtx.beginPath(); dCtx.arc(cx, cy, R, a0 * D, a1 * D, ccw); dCtx.stroke();
-      dCtx.lineWidth = 6; dCtx.strokeStyle = '#fff';
-      dCtx.beginPath(); dCtx.arc(cx, cy, R, a0 * D, a1 * D, ccw); dCtx.stroke();
-    }
-    function tip(a, cw) {
-      var x = cx + R * Math.cos(a * D), y = cy + R * Math.sin(a * D);
-      dCtx.fillStyle = '#fff'; dCtx.strokeStyle = '#111'; dCtx.lineWidth = 2;
-      head(x, y, cw ? a * D + Math.PI / 2 : a * D - Math.PI / 2); dCtx.stroke();
-    }
-    if (mod === '2') { arc(-170, -10, false); tip(-10, true); arc(10, 170, false); tip(170, true); }
-    else if (mod === "'") { arc(20, -160, true); tip(-160, false); }
-    else { arc(-160, 20, false); tip(20, true); }
-  }
-  function drawDiagram(f, mod) {
-    var S = 42, G = 3, O = (150 - S * 3 - G * 2) / 2;
-    var cells = faceStickers(f, stepIdx);
-    dCtx.clearRect(0, 0, 150, 150);
-    for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
-      dCtx.fillStyle = FACE_HEX[cells[r * 3 + c]];
-      dCtx.fillRect(O + c * (S + G), O + r * (S + G), S, S);
-    }
-    dCtx.strokeStyle = '#1118'; dCtx.lineWidth = 4;
-    dCtx.strokeRect(O - 2, O - 2, S * 3 + G * 2 + 4, S * 3 + G * 2 + 4);
-    drawArrow(mod);
+    for (var i = 0; i < k; i++) st = cl.applyMovePerm(st, cl.MOVES.find(function (m) { return m.name === stepMoves[i]; }).perm);
+    return st.join('');
   }
 
   function renderStep() {
+    var k = stepDone ? stepMoves.length : stepIdx;
+    if (stepMoves.length) {
+      drawNet(netB, stateUpto(k), 14, 6, 3);
+      drawNet(netA, stateUpto(k + (stepDone ? 0 : 1)), 14, 6, 3);
+    } else {
+      netB.width = netB.width; netA.width = netA.width; // clear
+    }
     if (stepDone || stepMoves.length === 0) {
       stepCount.textContent = stepMoves.length ? stepMoves.length + ' / ' + stepMoves.length : '';
       stepBig.textContent = '✓';
       stepFace.textContent = stepMoves.length ? 'All done — cube solved!' : 'Already solved!';
       stepTurn.textContent = '';
       nextBtn.textContent = 'done ✓';
-      dCtx.clearRect(0, 0, 150, 150);
       return;
     }
     var tok = stepMoves[stepIdx], f = tok[0], mod = tok.length > 1 ? tok[1] : '';
-    drawDiagram(f, mod); // the face as it is right now, before this turn
     stepCount.textContent = (stepIdx + 1) + ' / ' + stepMoves.length;
     stepBig.textContent = tok;
     stepFace.textContent = STEP_FACE[f] + ' face (' + FACE_WORD[f].toLowerCase() + ')';
-    stepTurn.textContent = 'Turn ' + TURN_WORD[mod] + ' — as seen from that face';
+    stepTurn.textContent = (mod === '2' ? 'Turn it a half turn (180°)'
+      : 'Turn it ' + (mod === "'" ? 'counter-clockwise' : 'clockwise') + ' (a quarter turn)')
+      + ' — ' + VIEW[f];
     nextBtn.textContent = stepIdx === stepMoves.length - 1 ? 'done ✓' : 'next →';
   }
   function stepNext() {
@@ -260,22 +227,23 @@
     return fof;
   }
 
-  function netCanvas(st) {
-    var cv = $('net'), x = cv.getContext('2d');
+  // cube net on a canvas (S = facelet size, pad = outer padding, rad = corner radius)
+  function drawNet(canvas, st, S, pad, rad) {
+    var x = canvas.getContext('2d');
     var LAYOUT = [['U', 1, 0], ['L', 0, 1], ['F', 1, 1], ['R', 2, 1], ['B', 3, 1], ['D', 1, 2]];
     var FIDX = { U: 0, D: 9, F: 18, B: 27, L: 36, R: 45 };
-    var S = 34, G = 2, F = S * 3 + G * 2, PAD = 20;
-    cv.width = 4 * F + PAD; cv.height = 3 * F + PAD;
-    x.fillStyle = '#222'; x.fillRect(0, 0, cv.width, cv.height);
+    var G = 2, F = S * 3 + G * 2;
+    canvas.width = 4 * F + pad; canvas.height = 3 * F + pad;
+    x.fillStyle = '#222'; x.fillRect(0, 0, canvas.width, canvas.height);
     for (var i = 0; i < LAYOUT.length; i++) {
       var fn = LAYOUT[i][0], col = LAYOUT[i][1], row = LAYOUT[i][2], base = FIDX[fn];
       for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
-        var ch = st[base + r * 3 + c];
-        x.fillStyle = FACE_HEX[ch];
-        roundRect(x, PAD + col * F + c * (S + G), PAD + row * F + r * (S + G), S, S, 6); x.fill();
+        x.fillStyle = FACE_HEX[st[base + r * 3 + c]];
+        roundRect(x, pad + col * F + c * (S + G), pad + row * F + r * (S + G), S, S, rad); x.fill();
       }
     }
   }
+  function netCanvas(st) { drawNet($('net'), st, 34, 20, 6); }
   function roundRect(x, a, b, w, h, r) {
     x.beginPath();
     x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r);
