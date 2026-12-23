@@ -26,7 +26,9 @@
   #stepCard { width:100%; max-width:420px; background:#1c1c26; border:2px solid #2f7df6; border-radius:16px;
               padding:18px 14px 14px; user-select:none; cursor:pointer; }
   #stepCount { font-size:15px; color:#9fe8ff; font-weight:700; }
-  #stepBig { font-size:64px; font-weight:800; line-height:1.15; margin:2px 0; }
+  #stepDiagram { display:block; margin:4px auto 8px; }
+  #stepRow { display:flex; align-items:center; justify-content:center; gap:12px; }
+  #stepBig { font-size:44px; font-weight:800; line-height:1; }
   #stepFace { font-size:19px; font-weight:700; }
   #stepTurn { font-size:16px; color:#cfcfd8; margin:4px 0 12px; }
   #stepBtns { display:flex; gap:10px; justify-content:center; }
@@ -53,8 +55,8 @@
     <h2 id="resTitle">Solved</h2>
     <div id="stepCard">
       <div id="stepCount"></div>
-      <div id="stepBig"></div>
-      <div id="stepFace"></div>
+      <canvas id="stepDiagram" width="150" height="150"></canvas>
+      <div id="stepRow"><div id="stepBig"></div><div id="stepFace"></div></div>
       <div id="stepTurn"></div>
       <div id="stepBtns">
         <button id="backBtn">← back</button>

@@ -26,7 +26,9 @@
   #stepCard { width:100%; max-width:420px; background:#1c1c26; border:2px solid #2f7df6; border-radius:16px;
               padding:18px 14px 14px; user-select:none; cursor:pointer; }
   #stepCount { font-size:15px; color:#9fe8ff; font-weight:700; }
-  #stepBig { font-size:64px; font-weight:800; line-height:1.15; margin:2px 0; }
+  #stepDiagram { display:block; margin:4px auto 8px; }
+  #stepRow { display:flex; align-items:center; justify-content:center; gap:12px; }
+  #stepBig { font-size:44px; font-weight:800; line-height:1; }
   #stepFace { font-size:19px; font-weight:700; }
   #stepTurn { font-size:16px; color:#cfcfd8; margin:4px 0 12px; }
   #stepBtns { display:flex; gap:10px; justify-content:center; }
@@ -53,8 +55,8 @@
     <h2 id="resTitle">Solved</h2>
     <div id="stepCard">
       <div id="stepCount"></div>
-      <div id="stepBig"></div>
-      <div id="stepFace"></div>
+      <canvas id="stepDiagram" width="150" height="150"></canvas>
+      <div id="stepRow"><div id="stepBig"></div><div id="stepFace"></div></div>
       <div id="stepTurn"></div>
       <div id="stepBtns">
         <button id="backBtn">← back</button>
@@ -902,10 +904,59 @@
   var $ = function (id) { return document.getElementById(id); };
   var video = $('video'), startEl = $('start'), resultEl = $('result');
   var stepCard = $('stepCard'), stepCount = $('stepCount'), stepBig = $('stepBig'),
-      stepFace = $('stepFace'), stepTurn = $('stepTurn'), nextBtn = $('nextBtn'), backBtn = $('backBtn');
+      stepFace = $('stepFace'), stepTurn = $('stepTurn'), nextBtn = $('nextBtn'), backBtn = $('backBtn'),
+      diagCan = $('stepDiagram'), dCtx = diagCan.getContext('2d');
   var STEP_FACE = { U: 'TOP', D: 'BOTTOM', F: 'FRONT', B: 'BACK', L: 'LEFT', R: 'RIGHT' };
   var TURN_WORD = { '': 'a quarter turn, clockwise', "'": 'a quarter turn, counter-clockwise', '2': 'a half turn (180°)' };
-  var stepMoves = [], stepIdx = 0, stepDone = false;
+  var stepMoves = [], stepIdx = 0, stepDone = false, stepState = null;
+
+  // the 9 stickers of face f in the state AFTER the steps taken so far
+  function faceStickers(f, upto) {
+    var st = stepState.split('');
+    for (var i = 0; i < upto; i++) st = cl.applyMovePerm(st, cl.MOVES.find(function (m) { return m.name === stepMoves[i]; }).perm);
+    var base = { U: 0, D: 9, F: 18, B: 27, L: 36, R: 45 }[f];
+    var out = [];
+    for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) out.push(st[base + r * 3 + c]);
+    return out;
+  }
+  function head(x, y, a) { // filled arrowhead at (x,y) pointing along angle a
+    dCtx.beginPath();
+    dCtx.moveTo(x, y);
+    dCtx.lineTo(x - 15 * Math.cos(a - 0.45), y - 15 * Math.sin(a - 0.45));
+    dCtx.lineTo(x - 15 * Math.cos(a + 0.45), y - 15 * Math.sin(a + 0.45));
+    dCtx.closePath(); dCtx.fill();
+  }
+  function drawArrow(mod) {
+    // canvas angles: 0 = right, increasing = clockwise on screen
+    var R = 72, cx = 75, cy = 75, D = Math.PI / 180;
+    dCtx.lineCap = 'round';
+    function arc(a0, a1, ccw) {
+      dCtx.lineWidth = 11; dCtx.strokeStyle = '#111';
+      dCtx.beginPath(); dCtx.arc(cx, cy, R, a0 * D, a1 * D, ccw); dCtx.stroke();
+      dCtx.lineWidth = 6; dCtx.strokeStyle = '#fff';
+      dCtx.beginPath(); dCtx.arc(cx, cy, R, a0 * D, a1 * D, ccw); dCtx.stroke();
+    }
+    function tip(a, cw) {
+      var x = cx + R * Math.cos(a * D), y = cy + R * Math.sin(a * D);
+      dCtx.fillStyle = '#fff'; dCtx.strokeStyle = '#111'; dCtx.lineWidth = 2;
+      head(x, y, cw ? a * D + Math.PI / 2 : a * D - Math.PI / 2); dCtx.stroke();
+    }
+    if (mod === '2') { arc(-170, -10, false); tip(-10, true); arc(10, 170, false); tip(170, true); }
+    else if (mod === "'") { arc(20, -160, true); tip(-160, false); }
+    else { arc(-160, 20, false); tip(20, true); }
+  }
+  function drawDiagram(f, mod) {
+    var S = 42, G = 3, O = (150 - S * 3 - G * 2) / 2;
+    var cells = faceStickers(f, stepIdx);
+    dCtx.clearRect(0, 0, 150, 150);
+    for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
+      dCtx.fillStyle = FACE_HEX[cells[r * 3 + c]];
+      dCtx.fillRect(O + c * (S + G), O + r * (S + G), S, S);
+    }
+    dCtx.strokeStyle = '#1118'; dCtx.lineWidth = 4;
+    dCtx.strokeRect(O - 2, O - 2, S * 3 + G * 2 + 4, S * 3 + G * 2 + 4);
+    drawArrow(mod);
+  }
 
   function renderStep() {
     if (stepDone || stepMoves.length === 0) {
@@ -914,9 +965,11 @@
       stepFace.textContent = stepMoves.length ? 'All done — cube solved!' : 'Already solved!';
       stepTurn.textContent = '';
       nextBtn.textContent = 'done ✓';
+      dCtx.clearRect(0, 0, 150, 150);
       return;
     }
     var tok = stepMoves[stepIdx], f = tok[0], mod = tok.length > 1 ? tok[1] : '';
+    drawDiagram(f, mod); // the face as it is right now, before this turn
     stepCount.textContent = (stepIdx + 1) + ' / ' + stepMoves.length;
     stepBig.textContent = tok;
     stepFace.textContent = STEP_FACE[f] + ' face (' + FACE_WORD[f].toLowerCase() + ')';
@@ -934,8 +987,9 @@
     if (stepIdx > 0) stepIdx--;
     renderStep();
   }
-  function showStepper(sol) {
+  function showStepper(sol, state54) {
     stepMoves = sol ? sol.split(' ') : [];
+    stepState = state54;
     stepIdx = 0; stepDone = false;
     renderStep();
   }
@@ -1161,7 +1215,7 @@
       resultEl.style.display = 'flex';
       $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
       $('moves').textContent = answer;
-      showStepper(answer);
+      showStepper(answer, st);
       $('resMeta').textContent = st;
       netCanvas(st);
     }, 80);
