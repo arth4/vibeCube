@@ -10,7 +10,7 @@
   var video = $('video'), startEl = $('start'), resultEl = $('result');
   var stepCard = $('stepCard'), stepCount = $('stepCount'), stepBig = $('stepBig'),
       stepFace = $('stepFace'), stepTurn = $('stepTurn'), nextBtn = $('nextBtn'), backBtn = $('backBtn'),
-      netB = $('netBefore'), netA = $('netAfter');
+      frontCan = $('frontView'), fCtx = frontCan.getContext('2d');
   var STEP_FACE = { U: 'TOP', D: 'BOTTOM', F: 'FRONT', B: 'BACK', L: 'LEFT', R: 'RIGHT' };
   var VIEW = { U: 'looking down from above', D: 'looking up from below', F: 'looking straight at the front',
                B: 'looking straight at the back', L: 'looking at the left side', R: 'looking at the right side' };
@@ -23,65 +23,50 @@
     return st.join('');
   }
 
-  // motion of the rotating layer as seen from the FRONT of the cube:
-  // U/D: horizontal (where the front strip goes), R/L: vertical (where the front
-  // column goes), F/B: an arc on that face (viewed from that face, per the caption)
-  var ARROW_DIR = { U: -1, D: 1, R: -1, L: 1 }; // -1 = left/up, +1 = right/down
-  function stepArrow(canvas, tok) {
-    var face = tok[0], mod = tok.length > 1 ? tok[1] : '';
-    var x = canvas.getContext('2d');
-    var POS = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
-    var S = 14, G = 2, F = S * 3 + G * 2, pad = 6, p = POS[face];
-    var cx = pad + p[0] * F + F / 2, cy = pad + p[1] * F + F / 2;
-    x.lineCap = 'round';
+  // the single view for every step: the 3x3 FRONT face (state54 base 18)
+  function drawFront(st) {
+    var S = 54, G = 4, O = 5, base = 18;
+    fCtx.clearRect(0, 0, 180, 180);
+    for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
+      fCtx.fillStyle = FACE_HEX[st[base + r * 3 + c]];
+      roundRect(fCtx, O + c * (S + G), O + r * (S + G), S, S, 6); fCtx.fill();
+    }
+    fCtx.strokeStyle = '#1118'; fCtx.lineWidth = 4;
+    fCtx.strokeRect(O - 2, O - 2, S * 3 + G * 2 + 4, S * 3 + G * 2 + 4);
+  }
+  // rotation arc over the front view, only meaningful when the front itself turns
+  function frontArc(mod) {
+    var D = Math.PI / 180, R = 60, cx = 90, cy = 90;
+    fCtx.lineCap = 'round';
     function headAt(a, b, ang) {
-      x.fillStyle = '#fff'; x.strokeStyle = '#111'; x.lineWidth = 1.5;
-      x.beginPath();
-      x.moveTo(a, b);
-      x.lineTo(a - 9 * Math.cos(ang - 0.5), b - 9 * Math.sin(ang - 0.5));
-      x.lineTo(a - 9 * Math.cos(ang + 0.5), b - 9 * Math.sin(ang + 0.5));
-      x.closePath(); x.fill(); x.stroke();
+      fCtx.fillStyle = '#fff'; fCtx.strokeStyle = '#111'; fCtx.lineWidth = 2;
+      fCtx.beginPath();
+      fCtx.moveTo(a, b);
+      fCtx.lineTo(a - 14 * Math.cos(ang - 0.5), b - 14 * Math.sin(ang - 0.5));
+      fCtx.lineTo(a - 14 * Math.cos(ang + 0.5), b - 14 * Math.sin(ang + 0.5));
+      fCtx.closePath(); fCtx.fill(); fCtx.stroke();
     }
-    if (face === 'F' || face === 'B') {
-      var D = Math.PI / 180, R = 14;
-      function arcTip(a0, a1, ccw) {
-        x.lineWidth = 5; x.strokeStyle = '#111';
-        x.beginPath(); x.arc(cx, cy, R, a0 * D, a1 * D, ccw); x.stroke();
-        x.lineWidth = 2.5; x.strokeStyle = '#fff';
-        x.beginPath(); x.arc(cx, cy, R, a0 * D, a1 * D, ccw); x.stroke();
-        headAt(cx + R * Math.cos(a1 * D), cy + R * Math.sin(a1 * D),
-               ccw ? a1 * D - Math.PI / 2 : a1 * D + Math.PI / 2);
-      }
-      if (mod === '2') { arcTip(-170, -10, false); arcTip(10, 170, false); }
-      else if (mod === "'") arcTip(20, -160, true);
-      else arcTip(-160, 20, false);
-      return;
+    function arcTip(a0, a1, ccw) {
+      fCtx.lineWidth = 7; fCtx.strokeStyle = '#111';
+      fCtx.beginPath(); fCtx.arc(cx, cy, R, a0 * D, a1 * D, ccw); fCtx.stroke();
+      fCtx.lineWidth = 3.5; fCtx.strokeStyle = '#fff';
+      fCtx.beginPath(); fCtx.arc(cx, cy, R, a0 * D, a1 * D, ccw); fCtx.stroke();
+      headAt(cx + R * Math.cos(a1 * D), cy + R * Math.sin(a1 * D),
+             ccw ? a1 * D - Math.PI / 2 : a1 * D + Math.PI / 2);
     }
-    var horiz = (face === 'U' || face === 'D');
-    var s = ARROW_DIR[face];
-    if (mod === "'") s = -s;
-    var ux = horiz ? s : 0, uy = horiz ? 0 : s, L = 13;
-    function seg(a0, b0, a1, b1) {
-      x.lineWidth = 5; x.strokeStyle = '#111';
-      x.beginPath(); x.moveTo(a0, b0); x.lineTo(a1, b1); x.stroke();
-      x.lineWidth = 2.5; x.strokeStyle = '#fff';
-      x.beginPath(); x.moveTo(a0, b0); x.lineTo(a1, b1); x.stroke();
-    }
-    var x1 = cx - L * ux, y1 = cy - L * uy, x2 = cx + L * ux, y2 = cy + L * uy;
-    seg(x1, y1, x2, y2);
-    if (mod === '2') { headAt(x1, y1, Math.atan2(-uy, -ux)); headAt(x2, y2, Math.atan2(uy, ux)); }
-    else headAt(x2, y2, Math.atan2(uy, ux));
+    if (mod === '2') { arcTip(-170, -10, false); arcTip(10, 170, false); }
+    else if (mod === "'") arcTip(20, -160, true);
+    else arcTip(-160, 20, false);
   }
 
   function renderStep() {
     var tok = (stepMoves.length && !stepDone) ? stepMoves[stepIdx] : null;
-    var k = stepDone ? stepMoves.length : stepIdx;
     if (stepMoves.length) {
-      drawNet(netB, stateUpto(k), 14, 6, 3);
-      drawNet(netA, stateUpto(k + (stepDone ? 0 : 1)), 14, 6, 3);
-      if (tok) stepArrow(netB, tok); // arrow on the BEFORE net, over the face that turns
+      // how the front should look AFTER this step (same view for every step)
+      drawFront(stateUpto(stepDone ? stepMoves.length : stepIdx + 1));
+      if (tok && tok[0] === 'F') frontArc(tok.length > 1 ? tok[1] : '');
     } else {
-      netB.width = netB.width; netA.width = netA.width; // clear
+      fCtx.clearRect(0, 0, 180, 180);
     }
     if (!tok) {
       stepCount.textContent = stepMoves.length ? stepMoves.length + ' / ' + stepMoves.length : '';
