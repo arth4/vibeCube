@@ -717,7 +717,7 @@
       return [lc, cc];
     }
     for (var th = -30; th <= 30; th += 3)
-      for (var d3 = 56; d3 <= 95; d3 += 4) // 56: face fitted into the on-screen aim square (landscape tolerance)
+      for (var d3 = 56; d3 <= 112; d3 += 4) // 112: face filling the on-screen aim square is ~101 in portrait (58% of frame width)
         for (var dx = -64; dx <= 64; dx += 8)
           for (var dy = -64; dy <= 64; dy += 8) {
             var c = facecov(cx0 + dx, cy0 + dy, d3, th);
