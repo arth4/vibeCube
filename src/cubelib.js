@@ -660,27 +660,25 @@
   // face = 58% of the smaller frame dimension, square-on. No search, and no grid
   // lines required (flush cubes): the 9 cells are read directly at their known
   // positions, each from its bright pixels; the center cell is the face's identity.
-  // Reads accurately at 90-125% of the square; tolerates ~10% per-axis center
-  // offset and ~13 deg tilt on top of that.
+  // No geometry guards: the user's tap declares that this is the face; validity
+  // is the caller's job (bright center, 9-of-each-color counts).
   function readFace(data, w, h) {
     var W = w, H = h;
     var cx = W / 2, cy = H / 2;
     var d3 = 0.58 * Math.min(W, H) / 3;
-    var grid = [], gridRGB = [], minBright = 1;
+    var grid = [], gridRGB = [];
     for (var i = 0; i < 3; i++) {
       var row = [], rgbRow = [];
       for (var j = 0; j < 3; j++) {
         var x = Math.round(cx + (j - 1) * d3), y = Math.round(cy + (i - 1) * d3);
         var r = Math.floor(0.18 * d3); // small box: size is known to ±5%, so offset/tilt get the headroom
-        var sr = 0, sg2 = 0, sb = 0, n = 0, m = 0;
+        var sr = 0, sg2 = 0, sb = 0, n = 0;
         for (var yy = Math.max(0, y - r); yy < Math.min(H, y + r + 1); yy++)
           for (var xx = Math.max(0, x - r); xx < Math.min(W, x + r + 1); xx++) {
             var p = (yy * W + xx) * 4;
-            m++;
             if (hsv(data[p], data[p + 1], data[p + 2])[2] < 0.28) continue;
             sr += data[p]; sg2 += data[p + 1]; sb += data[p + 2]; n++;
           }
-        if (m && n / m < minBright) minBright = n / m;
         var avg = n ? [sr / n, sg2 / n, sb / n] : null;
         row.push(avg ? nameColor(avg) : '?');
         rgbRow.push(avg);
@@ -688,30 +686,6 @@
       grid.push(row);
       gridRGB.push(rgbRow);
     }
-    if (minBright < 0.8) return null; // nothing bright where the face should be
-    // "is there a face" guard: a real face has a hard edge past the center, a
-    // uniform background (wall) has none. Wide window + low bar: a tap means the
-    // face fills the square, so it is often 10-25% oversize or off-center and the
-    // edge lands far outside a tight window; a bad tap is caught downstream
-    // (center vs learned refs, 9-of-each legality).
-    var rays = 0;
-    for (var a = 0; a < 8; a++) {
-      var ang = a * Math.PI / 4, ux = Math.cos(ang), uy = Math.sin(ang);
-      var prev = null, found = false;
-      for (var rad = 0.9 * d3; rad <= 2.3 * d3; rad += 6) { // edge: 1.12-2.25*d3 (size 90-130%, ±10% offset); corners ~2.0-2.8*d3
-        var x2 = Math.round(cx + ux * rad), y2 = Math.round(cy + uy * rad);
-        if (x2 < 2 || y2 < 2 || x2 >= W - 2 || y2 >= H - 2) break;
-        var q = (y2 * W + x2) * 4;
-        var c = [data[q], data[q + 1], data[q + 2]];
-        if (prev) {
-          var dr = c[0] - prev[0], dg = c[1] - prev[1], db = c[2] - prev[2];
-          if (dr * dr + dg * dg + db * db >= 35 * 35) { found = true; break; }
-        }
-        prev = c;
-      }
-      if (found) rays++;
-    }
-    if (rays < 2) return null; // no hard edge anywhere: uniform background, not a cube
     return { grid: grid, gridRGB: gridRGB, cx: cx, cy: cy, d3: d3, th: 0 };
   }
 

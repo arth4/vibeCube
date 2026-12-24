@@ -72,9 +72,11 @@ check('nearest cream white -> W', cl.nearestColor([249, 240, 168], refs), 'W');
 check('nearest true yellow -> Y', cl.nearestColor([255, 213, 0], refs), 'Y');
 check('nearest washed red -> R', cl.nearestColor([200, 120, 110], refs), 'R');
 check('nearest washed blue -> B', cl.nearestColor([90, 130, 180], refs), 'B');
-// dark room: nothing bright where the face should be -> no read
-check('dark room -> null', read(GRIDS.F, { dim: 0.2 }) ? 'read' : 'null', 'null');
-// uniform wall: bright, but no face edge on any ray -> rejected, not read
-check('wall -> null', read('', {}) ? 'read' : 'null', 'null');
+// dark room: nothing bright where the center sticker is -> center unreadable (capture says "tap again")
+var dark = read(GRIDS.F, { dim: 0.2 });
+check('dark room -> center unreadable', dark.gridRGB[1][1] === null, true);
+// uniform wall: readFace no longer guards — it reads the wall as a uniform face;
+// the dup guard / 9-of-each legality downstream is what rejects a bad tap
+check('wall -> uniform read', gridOf(read('', {})), 'WWWWWWWWW');
 console.log('CV FILL ' + (failed ? 'FAILED' : 'OK') + ' (' + (Date.now() - t0) + 'ms)');
 process.exit(failed ? 1 : 0);

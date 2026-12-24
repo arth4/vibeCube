@@ -331,7 +331,7 @@
       try {
         var f = fullFrame();
         var res = cl.readFace(f.data, f.w, f.h);
-        if (!res || !res.gridRGB[1][1]) {
+        if (!res.gridRGB[1][1]) { // no bright pixels where the center sticker is: nothing to learn
           msgEl.textContent = 'Could not read — tap again';
           hintEl.textContent = 'fit the ' + FACE_WORD[face] + ' face inside the square, ' + upWord(face) + ' on top';
         } else {
