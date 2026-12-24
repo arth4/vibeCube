@@ -1447,11 +1447,17 @@
     if (running) requestAnimationFrame(loop);
   }
 
+  var starting = false;
   function begin() {
     clearFail();
+    if (running || starting) return; // one camera session at a time (a double-tap
+    // must not open a second — iOS holds the camera against you)
+    starting = true;
     navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' } }, audio: false
     }).then(function (s) {
+      starting = false;
+      if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); }
       stream = s; video.srcObject = s;
       video.onloadedmetadata = function () {
         video.play();
@@ -1459,18 +1465,30 @@
         startEl.style.display = 'none';
         running = true; requestAnimationFrame(loop);
       };
-    }).catch(function (e) { msgEl.textContent = 'Camera error'; hintEl.textContent = String(e); });
+    }).catch(function (e) { starting = false; msgEl.textContent = 'Camera error'; hintEl.textContent = String(e); });
   }
 
   // last-resort net: any error that escapes to the page (uncaught script error,
-  // rejected promise — e.g. video.play() on some Androids) is shown, never swallowed
+  // rejected promise — e.g. video.play() on some Androids) is shown, never swallowed.
+  // reporting: an error thrown WHILE reporting must not recurse — a recursive
+  // handler overflows the stack and its RangeError replaces the original message.
+  var reporting = false;
+  function report(title, detail) {
+    if (reporting) return;
+    reporting = true;
+    setTimeout(function () { reporting = false; }, 100);
+    try { fail(title, detail); } catch (_) {}
+  }
+  function stackOf(o) {
+    return o && o.stack ? ' — ' + String(o.stack).split('\n').slice(0, 4).join(' | ') : '';
+  }
   if (window.addEventListener) {
     window.addEventListener('error', function (e) {
       if (e.target && e.target !== window) return; // resource load, not a script error
-      fail('Error', (e.message || 'unknown') + (e.lineno ? ' (line ' + e.lineno + ')' : ''));
+      report('Error', (e.message || 'unknown') + (e.lineno ? ' (line ' + e.lineno + ')' : '') + stackOf(e.error));
     });
     window.addEventListener('unhandledrejection', function (e) {
-      fail('Error', String((e.reason && (e.reason.message || e.reason)) || 'a promise was rejected'));
+      report('Error', String((e.reason && (e.reason.message || e.reason)) || 'a promise was rejected') + stackOf(e.reason));
     });
   }
   $('begin').onclick = begin;
