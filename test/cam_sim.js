@@ -143,6 +143,36 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   check(n > 0 && n <= 3, 'solution within 3 moves: ' + JSON.stringify(sol));
   check(cl.isSolved(applySeq(state, sol)), 'solution round-trips to solved');
 
+  // ---------- "tap did nothing" regression: a dark center sticker ----------
+  // the tap declares the face anyway, the read fails -> "Could not read" must
+  // STAY on screen (previously the live preview erased it in ~16 ms, so the
+  // tap looked unresponsive and gave no reason)
+  els.again.onclick(); // "Scan again": the stream was released -> begin()
+  await wait(30);
+  video.onloadedmetadata();
+  await wait(90);
+  const darkCenter = grids.F.split(''); darkCenter[4] = 'X';
+  currentGrid = darkCenter.join('');
+  await wait(60);
+  els.wrap._handlers.pointerdown({});
+  await wait(150);
+  check(els.msg.textContent === 'Could not read — tap again', 'dark center reports why: ' + JSON.stringify(els.msg.textContent));
+  await wait(300); // 18+ preview frames: pre-fix the message was already erased
+  check(els.msg.textContent === 'Could not read — tap again',
+    'failure message persists on screen: ' + JSON.stringify(els.msg.textContent));
+  // re-center: the face is readable now; finish the scan normally
+  for (let i = 0; i < ORDER.length; i++) {
+    currentGrid = grids[ORDER[i]];
+    await wait(60);
+    els.wrap._handlers.pointerdown({});
+    await wait(150);
+  }
+  for (let i = 0; i < 250; i++) {
+    await wait(100);
+    if (els.result.style.display === 'flex') break;
+  }
+  check(els.result.style.display === 'flex', 'scan completes after the dark-center retry');
+
   // ---------- failure case: one shadowed (dark) non-center sticker on F ----------
   // readFace sees no bright pixels there -> the cell is named by fallback -> the
   // counts can't be 9-of-each -> CV failed. That failure must land on the START

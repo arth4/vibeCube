@@ -211,7 +211,7 @@
 
   var captured = {};      // color -> {grid:3x3}
   var reading = false, running = false, stream = null;
-  var frameNo = 0, guideFace = null, lastFront = null;
+  var frameNo = 0, guideFace = null, lastFront = null, noteUntil = 0;
 
   var S = 120;
   var aCan = document.createElement('canvas');
@@ -322,6 +322,10 @@
     if (rem.length === 0) { finish(); return; }
     var next = rem[0];
     if (next !== guideFace) { guideFace = next; drawGuide(next); }
+    // a capture's result ("Got X!", "Could not read", "That is the X face", "Read
+    // error") must stay on screen long enough to be read — the live preview would
+    // otherwise erase it in ~16 ms and the tap would look unresponsive
+    if (Date.now() < noteUntil) return;
     // live readout: a hint for the tap, plus on-device diagnosis of wrong colors
     var diag = fc.cov < 0.3 ? 'camera too dark'
       : 'cam ' + Math.round(fc.avg[0]) + ',' + Math.round(fc.avg[1]) + ',' + Math.round(fc.avg[2]) + ' · bright ' + Math.round(fc.cov * 100) + '%';
@@ -354,6 +358,7 @@
         var f = fullFrame();
         var res = cl.readFace(f.data, f.w, f.h);
         if (!res.gridRGB[1][1]) { // no bright pixels where the center sticker is: nothing to learn
+          noteUntil = Date.now() + 3000;
           msgEl.textContent = 'Could not read — tap again';
           hintEl.textContent = 'fit the ' + FACE_WORD[face] + ' face inside the square, ' + upWord(face) + ' on top';
         } else {
@@ -366,6 +371,7 @@
             if (cl.distChroma(center, refs[c]) < 0.02) { dup = c; break; }
           }
           if (dup) {
+            noteUntil = Date.now() + 3000;
             msgEl.textContent = 'That is the ' + FACE_WORD[faceOfColor[dup]] + ' face — I need ' + FACE_WORD[face];
             hintEl.textContent = 'center should be ' + FACE_WORD[face] + ' · tap again when ready';
           } else {
@@ -373,11 +379,12 @@
             captured[color] = { grid: res.grid, gridRGB: res.gridRGB };
             updateChips();
             var rem = remaining();
+            noteUntil = Date.now() + 1200;
             msgEl.textContent = 'Got ' + FACE_WORD[face] + '!';
             hintEl.textContent = rem.length ? 'next: ' + FACE_WORD[rem[0]] + ' forward, ' + upWord(rem[0]) + ' on top · tap when in the square' : 'solving…';
           }
         }
-      } catch (e) { msgEl.textContent = 'Read error'; hintEl.textContent = String(e); }
+      } catch (e) { noteUntil = Date.now() + 3000; msgEl.textContent = 'Read error'; hintEl.textContent = String(e); }
       reading = false; // loop()'s next tick (~16ms) continues the analysis
     }, 60);
   }
@@ -591,7 +598,7 @@
       stream = s; video.srcObject = s;
       video.onloadedmetadata = function () {
         video.play();
-        captured = {}; refs = {}; guideFace = null; lastFront = null; updateChips();
+        captured = {}; refs = {}; guideFace = null; lastFront = null; noteUntil = 0; updateChips();
         startEl.style.display = 'none';
         running = true; requestAnimationFrame(loop);
       };
@@ -642,7 +649,7 @@
   $('testAgain').onclick = function () { resultEl.style.display = 'none'; runTest(); };
   $('again').onclick = function () {
     resultEl.style.display = 'none';
-    captured = {}; refs = {}; guideFace = null; lastFront = null; updateChips();
+    captured = {}; refs = {}; guideFace = null; lastFront = null; noteUntil = 0; updateChips();
     if (stream) { running = true; requestAnimationFrame(loop); }
     else begin(); // the camera was released for the solver — start it again
   };
