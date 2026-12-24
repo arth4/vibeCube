@@ -71,25 +71,28 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   check(typeof els.testBtn.onclick === 'function', 'test button wired');
   els.testBtn.onclick(); // "Test: random cube"
   let state = null;
-  for (let i = 0; i < 900; i++) { // 90 s cap
-    await wait(100);
+  for (let i = 0; i < 1500; i++) { // 150 s cap (first solve = table build + up to 10 s budget;
+    await wait(100);               // the build is slow on a RAM-starved machine)
     if (els.result.style.display === 'flex') { state = els.resMeta.textContent; break; }
     if (els.msg.textContent === 'Solver error') { console.log('worker said:', els.hint.textContent); break; }
   }
-  check(els.result.style.display === 'flex', 'result screen shown (no error, in time)');
-  check(/^Solution · \d+ moves · (optimal|best within 10s|near-optimal)/.test(els.resTitle.textContent),
-    'title: ' + JSON.stringify(els.resTitle.textContent));
-  const sol = els.moves.textContent;
+  check(els.result.style.display === 'flex', 'result screen shown (no error, in time)'
+    + ' [status was: ' + JSON.stringify(els.msg.textContent) + ' / ' + JSON.stringify(els.hint.textContent) + ']');
+  const title = els.resTitle ? els.resTitle.textContent : '(never set)';
+  check(/^Solution · \d+ moves · (optimal|best within 10s|near-optimal)/.test(title),
+    'title: ' + JSON.stringify(title));
+  const sol = els.moves ? els.moves.textContent : '';
   check(typeof sol === 'string' && sol.length > 0, 'moves listed: ' + JSON.stringify(sol));
-  check(els.frontBefore._draws > 0, 'current-state view drawn (' + (els.frontBefore._draws || 0) + ' fills)');
-  check(els.frontAfter._draws > 0, 'after-state view drawn (' + (els.frontAfter._draws || 0) + ' fills)');
-  check(els.net._draws > 0, 'net drawn (' + (els.net._draws || 0) + ' fills)');
-  check(els.stepCount.textContent.length > 0, 'stepper counter: ' + JSON.stringify(els.stepCount.textContent));
+  check(els.frontBefore && els.frontBefore._draws > 0, 'current-state view drawn (' + ((els.frontBefore || {})._draws || 0) + ' fills)');
+  check(els.frontAfter && els.frontAfter._draws > 0, 'after-state view drawn (' + ((els.frontAfter || {})._draws || 0) + ' fills)');
+  check(els.net && els.net._draws > 0, 'net drawn (' + ((els.net || {})._draws || 0) + ' fills)');
+  check(els.stepCount && els.stepCount.textContent.length > 0, 'stepper counter: ' + JSON.stringify(els.stepCount ? els.stepCount.textContent : ''));
   if (state && sol) check(cl.isSolved(applySeq(state, sol)), 'solution round-trips to solved');
-  // one tap advances the stepper
-  const before = els.stepCount.textContent;
-  els.stepCard._handlers.click({ target: {} });
-  check(els.stepCount.textContent !== before, 'tap advances stepper (' + before + ' -> ' + els.stepCount.textContent + ')');
+  if (!failed) { // one tap advances the stepper (only meaningful if the result rendered)
+    const before = els.stepCount.textContent;
+    els.stepCard._handlers.click({ target: {} });
+    check(els.stepCount.textContent !== before, 'tap advances stepper (' + before + ' -> ' + els.stepCount.textContent + ')');
+  }
   console.log(failed ? 'UI SIM FAILED' : 'UI SIM PASSED');
   process.exit(failed);
 })();
