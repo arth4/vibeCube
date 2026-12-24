@@ -180,9 +180,9 @@
   playBtn.addEventListener('click', togglePlay);
   var msgEl = $('msg'), hintEl = $('hint'), topEl = $('top'), barEl = $('bar');
   var errBox = $('err'), failNetEl = $('failNet'), solveWatchdog = null;
-  var VCB_V = window.__VCB_V || '?'; // build stamp from build.js (hash of the inlined code)
+  var VCB_V = window.__VCB_V || '?'; // version from build.js (bumped on every push)
   var verEl = $('ver');
-  if (verEl) verEl.textContent = 'build ' + VCB_V;
+  if (verEl) verEl.textContent = 'v' + VCB_V;
   // every failure must be VISIBLE: the start/result overlays (z-20) cover #status
   // (z-6), so a message set there while returning to the start screen is invisible.
   // fail() shows the problem on the start screen itself; nothing may fail silently.
@@ -390,18 +390,25 @@
         } else {
           var center = res.gridRGB[1][1];
           var dup = null; // re-showing a face already captured? -> wrong face shown.
-          // Compare the WHOLE 3x3 grid, not the center: a center box blended with a
-          // neighbor sticker of an already-captured color (an orange center beside a
-          // red ring sticker, warm light) false-positives the center-only check. Two
-          // different faces share at most a few stickers, so >= 7 of 9 matching is
-          // unambiguous. distHS per cell: exposure/white-balance-invariant.
+          // A face's center sticker is unique and never moves, so two different
+          // faces ALWAYS have different center colors: a re-shown face must match
+          // on the center, plus >= 6 of the 8 ring cells (the ring confirms it,
+          // since a center-only check false-positives when the center box blends
+          // with a neighbor sticker of an already-captured color under warm light;
+          // a ring-only check false-positives on a partly-solved cube where two
+          // faces share several same-colored ring stickers). distHS per cell:
+          // exposure/white-balance-invariant. The center is never null here (the
+          // null-center path above already rejected the capture).
           for (var c in captured) {
-            var g = captured[c].gridRGB, match = 0;
+            var g = captured[c].gridRGB;
+            if (cl.distHS(center, g[1][1]) >= 300) continue; // different center -> different face
+            var match = 0;
             for (var r = 0; r < 3; r++) for (var q = 0; q < 3; q++) {
+              if (r === 1 && q === 1) continue;
               var a = res.gridRGB[r][q], b = g[r][q];
               if ((!a && !b) || (a && b && cl.distHS(a, b) < 300)) match++;
             }
-            if (match >= 7) { dup = c; break; }
+            if (match >= 6) { dup = c; break; }
           }
           if (dup) {
             noteUntil = Date.now() + 3000;
