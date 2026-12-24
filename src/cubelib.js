@@ -794,7 +794,10 @@
   // one closest to the deficit color's center (unreadable cells are guesses,
   // they move first) — into the deficit color, until every count is 9.
   function balance9(names, cells, refs, maxMoves) {
-    if (maxMoves == null) maxMoves = 2; // more moves than this is a broken scan
+    // cap: warm light + glare flips a few red/orange-boundary stickers; a
+    // genuinely broken scan (wrong face, whole face misread) needs 9+ moves,
+    // so 3 still can't paper one over
+    if (maxMoves == null) maxMoves = 3;
     var cnt = {}, i;
     for (i = 0; i < names.length; i++) cnt[names[i]] = (cnt[names[i]] || 0) + 1;
     var moved = 0;

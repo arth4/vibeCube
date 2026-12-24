@@ -205,7 +205,7 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
     check(els.err.style.display !== 'block', 'no error on the balanced scan: ' + JSON.stringify(els.err.textContent));
   }
 
-  // ---------- failure case: 4 shadowed stickers exceed the 2-move balance cap ----------
+  // ---------- failure case: 4 shadowed stickers exceed the 3-move balance cap ----------
   // a broken scan must still fail loudly: CV failed on the START screen with the
   // error box AND the predicted net, and a retry must succeed.
   const darkIdxes = [];
@@ -226,8 +226,10 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
     check(els.start.style.display === 'flex', 'CV failed returns to the start screen');
     check((els.err.textContent || '').indexOf('CV failed') >= 0,
       'error box names the failure: ' + JSON.stringify(els.err.textContent));
-    check((els.err.textContent || '').indexOf('B 11') >= 0,
+    check((els.err.textContent || '').indexOf('B 10') >= 0,
       'error box names the bad counts: ' + JSON.stringify(els.err.textContent));
+    check((els.err.textContent || '').indexOf('balanced 3') >= 0,
+      'error box reports the balance: ' + JSON.stringify(els.err.textContent));
     check((els.err.textContent || '').indexOf('4 sticker(s) unreadable') >= 0,
       'error box names the guessed cells: ' + JSON.stringify(els.err.textContent));
     check(els.failNet.style.display === 'block', 'predicted net shown on failure');

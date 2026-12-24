@@ -99,14 +99,15 @@ check('cluster: 54/54 with contaminated blue seed', cl.clusterRGB(cells54, refsB
   check('balance9: unreadable guess moves first (B10/G8 -> G)', nm[iG] === 'G', true);
 }
 // cap: a catastrophe (all 9 greens read as blue) is NOT papered over — at most
-// 2 cells move, the counts stay broken, the legality check rejects the scan
+// 3 cells move (a few boundary flips under warm light), the counts stay
+// broken, the legality check rejects the scan
 {
   const nm = exp54.slice(), cb = cells54.slice();
   let pos = -1;
   for (let i = 0; i < 9; i++) { pos = nm.indexOf('G', pos + 1); nm[pos] = 'B'; cb[pos] = HEX.B; }
   const mv = cl.balance9(nm, cb, refs);
   const c = {}; nm.forEach(x => c[x] = (c[x] || 0) + 1);
-  check('balance9: catastrophe (B18/G0) not papered over (cap 2)', mv === 2 && c.B === 16 && c.G === 2, true);
+  check('balance9: catastrophe (B18/G0) not papered over (cap 3)', mv === 3 && c.B === 15 && c.G === 3, true);
 }
 // dim room: brightness is relative + naming is hue+sat (exposure-invariant),
 // so a dim face reads and names the same as a bright one — a tap declares the

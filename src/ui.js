@@ -586,8 +586,10 @@
     }
     // a legal cube has exactly 9 of each color — fix a boundary misassignment
     // (R 10 / O 8) instead of failing the scan; a broken scan needs more than
-    // 2 such moves and still fails loudly below
-    cl.balance9(names, cells, refs);
+    // 3 such moves and still fails loudly below
+    var rawCounts = {};
+    for (var i3 = 0; i3 < names.length; i3++) rawCounts[names[i3]] = (rawCounts[names[i3]] || 0) + 1;
+    var balanced = cl.balance9(names, cells, refs);
     for (var i2 = 0; i2 < names.length; i2++) {
       if (!fof[where[i2][0]]) fof[where[i2][0]] = { grid: [[null, null, null], [null, null, null], [null, null, null]] };
       fof[where[i2][0]].grid[where[i2][1]][where[i2][2]] = names[i2];
@@ -617,6 +619,7 @@
       showFailNet(s54);
       fail('CV failed', 'sticker counts ' + ['W', 'Y', 'O', 'R', 'G', 'B'].map(function (x) { return x + ' ' + (counts[x] || 0); })
         .join(' · ') + (nulled ? ' · ' + nulled + ' sticker(s) unreadable (too dark) and guessed — rescan with more light' : '')
+        + (balanced ? ' · balanced ' + balanced + ' misread(s), raw counts ' + ['W', 'Y', 'O', 'R', 'G', 'B'].map(function (x) { return x + ' ' + (rawCounts[x] || 0); }).join(' · ') : '')
         + ' — a legal cube needs 9 of each; the net shows where the reads went wrong');
       return;
     }
