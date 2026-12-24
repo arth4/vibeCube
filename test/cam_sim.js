@@ -8,7 +8,8 @@ const fs = require('fs');
 
 const HEX = { W: [244, 244, 236], Y: [255, 213, 0], O: [255, 123, 0], R: [211, 47, 47], G: [30, 158, 48], B: [21, 101, 192] };
 let currentGrid = null; // 9-char grid, row-major = the camera view of the face
-function renderGrid(grid, w, h) {
+let renderDim = 1;      // scene brightness factor (dim-room regression)
+function renderGrid(grid, w, h, dim) {
   const data = new Uint8ClampedArray(w * h * 4);
   const face = 0.58 * Math.min(w, h), d3 = face / 3, half = face / 2, cx = w / 2, cy = h / 2;
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
@@ -21,6 +22,7 @@ function renderGrid(grid, w, h) {
         c = HEX[grid[row * 3 + col]] || [12, 10, 8]; // unknown char = a shadowed (dark) sticker
       }
     }
+    if (dim) { c = [c[0] * dim, c[1] * dim, c[2] * dim]; }
     const i = (y * w + x) * 4;
     data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255;
   }
@@ -34,7 +36,7 @@ function ctxStub(canvas) {
   c.beginPath = () => {}; c.moveTo = () => {}; c.lineTo = () => {}; c.arcTo = () => {};
   c.arc = () => {}; c.closePath = () => {}; c.fill = () => {}; c.stroke = () => {};
   c.drawImage = () => {}; c.fillText = () => {}; c.strokeText = () => {};
-  c.getImageData = (x, y, w, h) => renderGrid(currentGrid, w, h);
+  c.getImageData = (x, y, w, h) => renderGrid(currentGrid, w, h, renderDim);
   return c;
 }
 const els = {};
@@ -217,6 +219,34 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   check(els.result.style.display === 'flex', 'retry after CV failed reaches the result screen');
   check(els.err.style.display !== 'block', 'error box cleared on the retry');
   check(els.failNet.style.display !== 'block', 'fail net hidden on the retry');
+
+  // ---------- dim-room regression: the whole scene at 40% brightness ----------
+  // a fixed brightness threshold used to reject every sticker here ("camera
+  // too dark" in the preview, "Could not read" on tap). A tap declares the
+  // face, so a dim scene must scan normally (naming is chromaticity —
+  // exposure-invariant — so dim colors name exactly as bright ones do)
+  els.again.onclick();
+  await wait(30);
+  video.onloadedmetadata();
+  renderDim = 0.4; currentGrid = grids.F;
+  await wait(90);
+  check(els.hint.textContent.indexOf('camera too dark') < 0,
+    'dim scene: no bogus "camera too dark" — hint: ' + JSON.stringify(els.hint.textContent));
+  check(els.msg.textContent === 'I see BLUE — TAP the screen', 'dim face still recognized: ' + JSON.stringify(els.msg.textContent));
+  for (let i = 0; i < ORDER.length; i++) {
+    currentGrid = grids[ORDER[i]];
+    await wait(60);
+    els.wrap._handlers.pointerdown({});
+    await wait(150);
+  }
+  for (let i = 0; i < 250; i++) {
+    await wait(100);
+    if (els.result.style.display === 'flex') break;
+  }
+  renderDim = 1;
+  check(els.result.style.display === 'flex', 'dim-room scan reaches the result screen'
+    + ' [status: ' + JSON.stringify(els.msg.textContent) + ' / ' + JSON.stringify(els.err.textContent) + ']');
+  check(els.err.style.display !== 'block', 'no error on the dim scan: ' + JSON.stringify(els.err.textContent));
   console.log(failed ? 'CAM SIM FAILED' : 'CAM SIM PASSED');
   process.exit(failed);
 })();

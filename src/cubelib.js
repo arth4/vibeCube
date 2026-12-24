@@ -667,7 +667,9 @@
   // The face is held up to the on-screen square, so its geometry is known: centered,
   // face = 58% of the smaller frame dimension, square-on. No search, and no grid
   // lines required (flush cubes): the 9 cells are read directly at their known
-  // positions, each from its bright pixels; the center cell is the face's identity.
+  // positions, each from its pixels that aren't far darker than the box's own
+  // brightest (relative brightness — a fixed threshold dies in dim rooms);
+  // the center cell is the face's identity.
   // No geometry guards: the user's tap declares that this is the face; validity
   // is the caller's job (bright center, 9-of-each-color counts).
   function readFace(data, w, h) {
@@ -680,13 +682,30 @@
       for (var j = 0; j < 3; j++) {
         var x = Math.round(cx + (j - 1) * d3), y = Math.round(cy + (i - 1) * d3);
         var r = Math.floor(0.18 * d3); // small box: size is known to ±5%, so offset/tilt get the headroom
+        var x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1);
+        var y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
+        // brightness is RELATIVE to the box's own brightest pixel: the phone
+        // re-exposes per scene, so a fixed threshold rejected legitimate
+        // stickers in a dim room ("camera too dark" -> "Could not read" loop).
+        // A tap declares the face, so the box's pixels ARE the sticker; only
+        // pixels far darker than the box's max (edge/crease) are excluded.
+        // A box whose brightest pixel is < 30/255 is a true shadow (sensor
+        // noise carries no color) -> null, the caller falls back to its guess.
+        var vmax = 0;
+        for (var yy = y0; yy < y1; yy++) for (var xx = x0; xx < x1; xx++) {
+          var p = (yy * W + xx) * 4;
+          var v = Math.max(data[p], data[p + 1], data[p + 2]);
+          if (v > vmax) vmax = v;
+        }
         var sr = 0, sg2 = 0, sb = 0, n = 0;
-        for (var yy = Math.max(0, y - r); yy < Math.min(H, y + r + 1); yy++)
-          for (var xx = Math.max(0, x - r); xx < Math.min(W, x + r + 1); xx++) {
+        if (vmax >= 30) {
+          var th = vmax / 2;
+          for (var yy = y0; yy < y1; yy++) for (var xx = x0; xx < x1; xx++) {
             var p = (yy * W + xx) * 4;
-            if (hsv(data[p], data[p + 1], data[p + 2])[2] < 0.28) continue;
+            if (Math.max(data[p], data[p + 1], data[p + 2]) < th) continue;
             sr += data[p]; sg2 += data[p + 1]; sb += data[p + 2]; n++;
           }
+        }
         var avg = n ? [sr / n, sg2 / n, sb / n] : null;
         row.push(avg ? nameColor(avg) : '?');
         rgbRow.push(avg);
@@ -699,28 +718,29 @@
 
   // reference-based naming: refs = {colorName: [r,g,b]} collected from the centers
   // of captured faces — ground truth for how each color looks under this lighting.
-  // Comparisons use CHROMATICITY (r/g/b normalized by the max channel), not absolute
-  // RGB: the phone camera re-exposes between face captures (each face changes the
-  // scene brightness), so the same sticker reads darker/brighter across a session.
-  // Absolute distances then miss same-face dups (< 2500 fails) and can misname cells.
+  // Color distance robust to BOTH the phone re-exposing between face captures
+  // (scene brightness drifts) and washed/glare pixels: hue + saturation, both
+  // invariant to overall brightness. (Absolute RGB drifts with exposure; pure
+  // chromaticity breaks on washed pixels — a glare-spotted red reads closer to
+  // the white reference than to red.) Hue in degrees, saturation x100:
+  // different faces sit >= ~450 apart, the same face under shifted
+  // exposure/white-balance stays < ~150 — the dup threshold sits between.
   function distColor(a, b) {
     var dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
     return dr * dr + dg * dg + db * db;
   }
-  function chroma(rgb) {
-    var m = Math.max(rgb[0], rgb[1], rgb[2]);
-    return m ? [rgb[0] / m, rgb[1] / m, rgb[2] / m] : [0, 0, 0];
+  function distHS(a, b) {
+    var A = hsv(a[0], a[1], a[2]), B = hsv(b[0], b[1], b[2]);
+    var dh = A[0] - B[0];
+    if (dh > 180) dh -= 360; else if (dh < -180) dh += 360;
+    var ds = (A[1] - B[1]) * 100;
+    return dh * dh + ds * ds;
   }
-  function distChroma(a, b) {
-    var A = chroma(a), B = chroma(b);
-    var dr = A[0] - B[0], dg = A[1] - B[1], db = A[2] - B[2];
-    return dr * dr + dg * dg + db * db; // exposure-invariant; faces are >= ~0.1 apart,
-  }                                    // the same face under shifted exposure is ~0
   function nearestColor(rgb, refs, fallback) {
     if (!rgb) return fallback; // no bright pixels in this cell: the caller's best guess
     var best = null, bd = Infinity;
     for (var c in refs) {
-      var d = distChroma(rgb, refs[c]);
+      var d = distHS(rgb, refs[c]);
       if (d < bd) { bd = d; best = c; }
     }
     return best;
@@ -755,7 +775,7 @@
     applyMovePerm: applyMovePerm, applyMovePs: applyMovePs, inG1: inG1,
     MOVES: MOVES, SOLVED: SOLVED, GOAL: GOAL,
     hsv: hsv, nameColor: nameColor,
-    readFace: readFace, assemble: assemble, distColor: distColor, distChroma: distChroma, nearestColor: nearestColor,
+    readFace: readFace, assemble: assemble, distColor: distColor, distHS: distHS, nearestColor: nearestColor,
     COLOR_FOR_FACE: COLOR_FOR_FACE, buildTables: buildTables,
     CORNERS: CORNERS, EDGES: EDGES,
     _h1: h1, _h2: h2, _tables: function () { return T; },

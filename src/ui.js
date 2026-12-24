@@ -252,6 +252,17 @@
     // integer center: a fractional cy makes (y * w + x) land on the wrong column
     var data = d.data, w = d.width, h = d.height, cx = Math.round(w / 2), cy = Math.round(h / 2);
     var r = Math.floor(Math.min(w, h) * 0.07);
+    // brightness is relative to the box's own brightest pixel (a fixed threshold
+    // rejected whole faces in a dim room; a tap declares the face, so accept it)
+    var vmax = 0;
+    for (var y2 = cy - r; y2 < cy + r; y2 += 2) for (var x2 = cx - r; x2 < cx + r; x2 += 2) {
+      if (x2 < 0 || y2 < 0 || x2 >= w || y2 >= h) continue;
+      var i2 = (y2 * w + x2) * 4;
+      var v2 = Math.max(data[i2], data[i2 + 1], data[i2 + 2]);
+      if (v2 > vmax) vmax = v2;
+    }
+    var floor = vmax >= 30; // brightest pixel < 30/255: sensor noise, no color
+    var th = vmax / 2;
     var cnt = [0, 0, 0, 0, 0, 0], ok = 0, tot = 0, sr = 0, sg = 0, sb = 0;
     for (var y = cy - r; y < cy + r; y += 2) for (var x = cx - r; x < cx + r; x += 2) {
       if (x < 0 || y < 0 || x >= w || y >= h) continue;
@@ -259,12 +270,13 @@
       tot++;
       sr += data[i]; sg += data[i + 1]; sb += data[i + 2];
       var hv = cl.hsv(data[i], data[i + 1], data[i + 2]);
-      if (hv[2] < 0.28) continue;
+      if (!floor || Math.max(data[i], data[i + 1], data[i + 2]) < th) continue;
       ok++;
       var s = hv[1], hh = hv[0];
       // same white rule as nameColor: cast-white (e.g. cream under warm light) is
-      // bright + low-saturation; real cube colors stay s >= ~0.7
-      var k = s < 0.15 ? 0 : (s < 0.5 && hv[2] > 0.6 ? 0 : (hh < 12 || hh >= 345 ? 3 : (hh < 40 ? 2 : (hh < 70 ? 1 : (hh < 170 ? 4 : 5)))));
+      // bright + low-saturation; real cube colors stay s >= ~0.7. "bright" is
+      // relative (vs the box's max) so it holds in dim rooms too
+      var k = s < 0.15 ? 0 : (s < 0.5 && hv[2] * 255 > vmax * 0.6 ? 0 : (hh < 12 || hh >= 345 ? 3 : (hh < 40 ? 2 : (hh < 70 ? 1 : (hh < 170 ? 4 : 5)))));
       cnt[k]++;
     }
     var names = ['W', 'Y', 'O', 'R', 'G', 'B'];
@@ -364,11 +376,11 @@
         } else {
           var center = res.gridRGB[1][1];
           var dup = null; // same color as a face already captured? -> wrong face shown.
-          // chromaticity, not absolute RGB: the camera re-exposes between captures,
-          // so a same-face repeat under shifted light must still read as a dup (0.02
-          // is ~10x inside the same-face spread, ~5x below the closest face pair)
+          // hue+sat distance (exposure- and white-balance-invariant): a same-face
+          // repeat under shifted light still reads as a dup; the closest different
+          // face pair (orange vs yellow) sits at ~450, the threshold is 300
           for (var c in refs) {
-            if (cl.distChroma(center, refs[c]) < 0.02) { dup = c; break; }
+            if (cl.distHS(center, refs[c]) < 300) { dup = c; break; }
           }
           if (dup) {
             noteUntil = Date.now() + 3000;

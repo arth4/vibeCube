@@ -73,9 +73,15 @@ check('nearest true yellow -> Y', cl.nearestColor([255, 213, 0], refs), 'Y');
 check('nearest washed red -> R', cl.nearestColor([200, 120, 110], refs), 'R');
 check('nearest washed blue -> B', cl.nearestColor([90, 130, 180], refs), 'B');
 check('null cell (shadow/edge) -> fallback name', cl.nearestColor(null, refs, 'W'), 'W');
-// dark room: nothing bright where the center sticker is -> center unreadable (capture says "tap again")
-var dark = read(GRIDS.F, { dim: 0.2 });
-check('dark room -> center unreadable', dark.gridRGB[1][1] === null, true);
+// dim room: brightness is relative + naming is chromaticity (exposure-invariant),
+// so a dim face reads and names the same as a bright one — a tap declares the
+// face, the read accepts it as ground truth
+check('F dim0.35 (dim room)', gridOf(read(GRIDS.F, { dim: 0.35 })), GRIDS.F);
+check('D dim0.35 (dim room)', gridOf(read(GRIDS.D, { dim: 0.35 })), GRIDS.D);
+// true shadow: box below the sensor-noise floor (brightest pixel < 30/255) ->
+// null, the caller falls back to its best guess (the face's own color)
+var shadow = read(GRIDS.F, { dim: 0.1 });
+check('true shadow -> center null (caller fallback)', shadow.gridRGB[1][1] === null, true);
 // uniform wall: readFace no longer guards — it reads the wall as a uniform face;
 // the dup guard / 9-of-each legality downstream is what rejects a bad tap
 check('wall -> uniform read', gridOf(read('', {})), 'WWWWWWWWW');
