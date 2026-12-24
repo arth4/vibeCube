@@ -1175,7 +1175,8 @@
     }
   }
 
-  // small 3D cube: front = the face to show, top = what goes on top
+  // small 3D cube: front = the face to show — CENTER colored (the center sticker
+  // names the face), the ring grey; top = what goes on top
   var guideCtx = $('cubeGuide').getContext('2d');
   function drawGuide(face) {
     var x = guideCtx, S = 56, ox = 12, oy = 32, d = 20;
@@ -1185,8 +1186,12 @@
     x.beginPath(); x.moveTo(ox, oy); x.lineTo(ox + S, oy); x.lineTo(ox + S + d, oy - d); x.lineTo(ox + d, oy - d); x.closePath(); x.fill(); x.stroke();
     x.fillStyle = '#2a2a2a';
     x.beginPath(); x.moveTo(ox + S, oy); x.lineTo(ox + S + d, oy - d); x.lineTo(ox + S + d, oy + S - d); x.lineTo(ox + S, oy + S); x.closePath(); x.fill(); x.stroke();
-    x.fillStyle = FACE_HEX[colorOf(face)];
-    x.fillRect(ox, oy, S, S); x.strokeRect(ox, oy, S, S);
+    var m = 2, gp = 2, cs = (S - 2 * m - 2 * gp) / 3;
+    for (var ri = 0; ri < 3; ri++) for (var ci = 0; ci < 3; ci++) {
+      x.fillStyle = (ri === 1 && ci === 1) ? FACE_HEX[colorOf(face)] : '#5a5a5a';
+      x.fillRect(ox + m + ci * (cs + gp), oy + m + ri * (cs + gp), cs, cs);
+    }
+    x.strokeRect(ox, oy, S, S);
     var tc = UP_FOR[face];
     x.fillStyle = (tc === 'W' || tc === 'Y') ? '#222' : '#fff';
     x.font = '700 11px system-ui, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
