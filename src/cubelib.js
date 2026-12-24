@@ -819,6 +819,32 @@
 
 
 
+  // ---------------- per-capture white balance ----------------
+  // Sticker colors in scene-referred terms (the cube under neutral light).
+  // The capture protocol knows which face is being shown, so its center
+  // sticker's TRUE color is known: cal = measured center / true center is the
+  // light + exposure of that one capture, and dividing every cell by cal puts
+  // naming back in scene-referred space — warm light can't compress red toward
+  // orange, glare can't wash red toward white. White is captured first; its
+  // blue channel anchors the blue of the yellow/orange faces (true blue ~ 0).
+  var TRUE_RGB = { W: [244, 244, 236], Y: [255, 213, 0], O: [255, 123, 0], R: [211, 47, 47], G: [30, 158, 48], B: [21, 101, 192] };
+  function calibOf(center, trueRGB, cbGlobal) {
+    var c = [center[0] / trueRGB[0], center[1] / trueRGB[1], center[2] / trueRGB[2]];
+    if (trueRGB[2] < 8 && cbGlobal) c[2] = cbGlobal; // true blue ~ 0: borrow the white face's blue
+    return c;
+  }
+  function whiteBalanceGrid(gridRGB, cal) {
+    var g = [];
+    for (var r = 0; r < 3; r++) {
+      g.push([]);
+      for (var q = 0; q < 3; q++) {
+        var p = gridRGB[r][q];
+        g[r].push(p ? [Math.min(255, p[0] / cal[0]), Math.min(255, p[1] / cal[1]), Math.min(255, p[2] / cal[2])] : null);
+      }
+    }
+    return g;
+  }
+
   // ---------------- assembly + legality ----------------
   // COLOR_FOR_FACE: U=Y D=W F=B(blue) B=G(green) L=O(orange) R=R(red)
   var COLOR_FOR_FACE = { U: 'Y', D: 'W', F: 'B', B: 'G', L: 'O', R: 'R' };
@@ -848,6 +874,7 @@
     hsv: hsv, nameColor: nameColor,
     readFace: readFace, assemble: assemble, distColor: distColor, distHS: distHS, nearestColor: nearestColor,
     clusterRGB: clusterRGB, balance9: balance9,
+    TRUE_RGB: TRUE_RGB, calibOf: calibOf, whiteBalanceGrid: whiteBalanceGrid,
     COLOR_FOR_FACE: COLOR_FOR_FACE, buildTables: buildTables,
     CORNERS: CORNERS, EDGES: EDGES,
     _h1: h1, _h2: h2, _tables: function () { return T; },

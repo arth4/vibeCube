@@ -202,11 +202,11 @@
 
   var FACE_HEX = { W: '#f4f4ec', Y: '#ffd500', O: '#ff7b00', R: '#d32f2f', G: '#1e9e30', B: '#1565c0' };
   var FACE_WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
+  // white first (its center anchors the per-capture white balance: the light's
+  // blue channel, which the yellow/orange faces can't measure themselves), then
   // blue, red, green, orange — all with yellow on top: each is the same 90°
-  // turn of the cube, no flips; then the two caps in the easiest holds: white
-  // with orange on top (one tip back from the orange-forward hold), then yellow
-  // with red on top (flip it over)
-  var ORDER = ['F', 'R', 'B', 'L', 'D', 'U'];
+  // turn, no flips; then yellow with red on top (flip it over)
+  var ORDER = ['D', 'F', 'R', 'B', 'L', 'U'];
   var UP_FOR = { F: 'Y', R: 'Y', B: 'Y', L: 'Y', U: 'R', D: 'O' };
   var colorOf = function (face) { return cl.COLOR_FOR_FACE[face]; };
   var faceOfColor = {};
@@ -214,7 +214,8 @@
 
   function upWord(face) { return FACE_WORD[faceOfColor[UP_FOR[face]]]; }
 
-  var captured = {};      // color -> {grid:3x3}
+  var captured = {};      // color -> {grid:3x3, gridRGB:3x3 (white-balanced)}
+  var cbGlobal = null;    // the light's blue channel, from the white capture (first)
   var reading = false, running = false, stream = null;
   var frameNo = 0, guideFace = null, noteUntil = 0;
 
@@ -393,8 +394,15 @@
           // requested face's name, no vetoes, ever. A wrong or repeated face is
           // not stopped here — if it makes the state illegal it surfaces at the
           // end-of-scan 9-of-each-counts check (CV failed + counts + net).
+          // Per-capture white balance: the center's TRUE color is known from
+          // the protocol, so the light+exposure of THIS capture is measured and
+          // divided out of every cell — naming then sees scene-referred colors
+          // (warm light can't wash red into orange/white). White is captured
+          // first; its blue channel anchors the yellow/orange faces.
+          var cal = cl.calibOf(center, cl.TRUE_RGB[color], cbGlobal);
+          if (color === 'W') cbGlobal = cal[2];
           refs[color] = center;
-          captured[color] = { grid: res.grid, gridRGB: res.gridRGB };
+          captured[color] = { grid: res.grid, gridRGB: cl.whiteBalanceGrid(res.gridRGB, cal) };
           updateChips();
           var rem = remaining();
           noteUntil = Date.now() + 1200;
@@ -565,15 +573,16 @@
   function finish() {
     running = false;
     try {
-    // name every cell by 6-cluster k-means seeded by the 6 learned centers:
-    // each color is re-estimated from all of its ~9 stickers, so one bad
-    // center read (glare, box half on a neighbor) can't bias its whole face
+    // name every cell by 6-cluster k-means over the white-balanced cells,
+    // seeded by the standard scene colors: the clusters re-estimate each color
+    // from all of its ~9 stickers, so one bad cell (glare, box half on a
+    // neighbor) can't bias its color
     var fof = {}, cells = [], where = [];
     for (var color in captured) for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
       cells.push(captured[color].gridRGB[r][c]);
       where.push([faceOfColor[color], r, c]);
     }
-    var names = cl.clusterRGB(cells, refs);
+    var names = cl.clusterRGB(cells, cl.TRUE_RGB);
     for (var i = 0; i < names.length; i++) {
       // a cell with no readable pixels is guessed as the face's own color
       names[i] = names[i] || cl.COLOR_FOR_FACE[where[i][0]];
@@ -583,7 +592,7 @@
     // 3 such moves and still fails loudly below
     var rawCounts = {};
     for (var i3 = 0; i3 < names.length; i3++) rawCounts[names[i3]] = (rawCounts[names[i3]] || 0) + 1;
-    var balanced = cl.balance9(names, cells, refs);
+    var balanced = cl.balance9(names, cells, cl.TRUE_RGB);
     for (var i2 = 0; i2 < names.length; i2++) {
       if (!fof[where[i2][0]]) fof[where[i2][0]] = { grid: [[null, null, null], [null, null, null], [null, null, null]] };
       fof[where[i2][0]].grid[where[i2][1]][where[i2][2]] = names[i2];
@@ -645,7 +654,7 @@
       stream = s; video.srcObject = s;
       video.onloadedmetadata = function () {
         video.play();
-        captured = {}; refs = {}; guideFace = null; noteUntil = 0; updateChips();
+        captured = {}; refs = {}; cbGlobal = null; guideFace = null; noteUntil = 0; updateChips();
         startEl.style.display = 'none';
         running = true; requestAnimationFrame(loop);
       };
@@ -690,7 +699,7 @@
   $('testAgain').onclick = function () { resultEl.style.display = 'none'; runTest(); };
   $('again').onclick = function () {
     resultEl.style.display = 'none';
-    captured = {}; refs = {}; guideFace = null; noteUntil = 0; updateChips();
+    captured = {}; refs = {}; cbGlobal = null; guideFace = null; noteUntil = 0; updateChips();
     if (stream) { running = true; requestAnimationFrame(loop); }
     else begin(); // the camera was released for the solver — start it again
   };

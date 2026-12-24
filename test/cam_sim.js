@@ -106,7 +106,7 @@ for (const f in FIDX) grids[f] = st.slice(FIDX[f], FIDX[f] + 9);
 const rotCCWstr = (g) => { const n = ['','','']; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) n[r] += g[c * 3 + (2 - r)]; return n.join(''); };
 const faceGrid = (f) => (f === 'D' || f === 'U') ? rotCCWstr(grids[f]) : grids[f];
 const WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
-const ORDER = ['F', 'R', 'B', 'L', 'D', 'U']; // keep in sync with ui.js
+const ORDER = ['D', 'F', 'R', 'B', 'L', 'U']; // keep in sync with ui.js (white first: white-balance anchor)
 
 function applySeq(a, sol) {
   a = a.split('');
@@ -118,12 +118,12 @@ let failed = 0;
 const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); if (!cond) failed = 1; };
 
 (async () => {
-  currentGrid = grids.F; // F first (the app's capture order)
+  currentGrid = faceGrid('D'); // white first (the app's capture order)
   els.begin.onclick();                 // start the camera
   await wait(10);
   video.onloadedmetadata();            // camera ready -> analysis loop starts
   await wait(90);                      // a few analysis frames
-  check(els.msg.textContent === 'I see BLUE — TAP the screen', 'live preview sees the blue face (tap flow)');
+  check(els.msg.textContent === 'I see WHITE — TAP the screen', 'live preview sees the white face (tap flow)');
   check(els.hint.textContent.indexOf('NaN') < 0, 'cam readout contains real numbers');
   // 6 taps: the "user" turns the cube, the camera shows each face in turn.
   // The chip row (persistent) is the capture signal; the status text gets
@@ -291,11 +291,11 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   els.again.onclick();
   await wait(30);
   video.onloadedmetadata();
-  renderDim = 0.4; currentGrid = grids.F;
+  renderDim = 0.4; currentGrid = faceGrid('D');
   await wait(90);
   check(els.hint.textContent.indexOf('camera too dark') < 0,
     'dim scene: no bogus "camera too dark" — hint: ' + JSON.stringify(els.hint.textContent));
-  check(els.msg.textContent === 'I see BLUE — TAP the screen', 'dim face still recognized: ' + JSON.stringify(els.msg.textContent));
+  check(els.msg.textContent === 'I see WHITE — TAP the screen', 'dim face still recognized: ' + JSON.stringify(els.msg.textContent));
   for (let i = 0; i < ORDER.length; i++) {
     currentGrid = faceGrid(ORDER[i]);
     await wait(60);

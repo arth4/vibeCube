@@ -109,6 +109,24 @@ check('cluster: 54/54 with contaminated blue seed', cl.clusterRGB(cells54, refsB
   const c = {}; nm.forEach(x => c[x] = (c[x] || 0) + 1);
   check('balance9: catastrophe (B18/G0) not papered over (cap 3)', mv === 3 && c.B === 15 && c.G === 3, true);
 }
+// per-capture white balance: under the user's cream light [0.82,0.73,0.48] the
+// raw red/orange pixels sit ~21 deg apart (red washes toward orange/white);
+// calibrating with the KNOWN center (red face, blue channel borrowed from the
+// white face) restores scene colors and the gap back to ~29 deg
+{
+  const cast = [0.82, 0.73, 0.48];
+  const mul = (c, k) => [c[0] * k[0], c[1] * k[1], c[2] * k[2]];
+  const cbGlobal = mul(cl.TRUE_RGB.W, cast)[2] / cl.TRUE_RGB.W[2]; // the white face in this light
+  const cal = cl.calibOf(mul(cl.TRUE_RGB.R, cast), cl.TRUE_RGB.R, cbGlobal);
+  const g = cl.whiteBalanceGrid([[null, null, null], [null, mul(cl.TRUE_RGB.O, cast), null], [null, null, null]], cal);
+  const o = g[1][1];
+  check('white balance: cast orange restores to scene orange',
+    Math.abs(o[0] - 255) < 6 && Math.abs(o[1] - 123) < 6 && o[2] < 6, true);
+  const rawGap = cl.distHS(mul(cl.TRUE_RGB.R, cast), mul(cl.TRUE_RGB.O, cast));
+  const sceneGap = cl.distHS(cl.TRUE_RGB.R, cl.TRUE_RGB.O);
+  check('white balance: red/orange gap wider than in raw warm pixels (' + Math.round(rawGap) + ' -> ' + Math.round(sceneGap) + ')',
+    sceneGap > rawGap * 1.5, true);
+}
 // dim room: brightness is relative + naming is hue+sat (exposure-invariant),
 // so a dim face reads and names the same as a bright one — a tap declares the
 // face, the read accepts it as ground truth
