@@ -245,11 +245,13 @@
     return { data: x.getImageData(0, 0, w, h), w: w, h: h };
   }
 
-  // dominant sticker color in the center box of the small frame.
-  // Presence = bright pixels (flush-cube, phone-proof); color = hue of the bright ones.
+  // the center sticker's color — the face's ground truth (a face is named by its
+  // center). The box must stay INSIDE the center sticker: the face is 58% of the
+  // smaller frame dim, so one sticker is ~0.193 of it; 0.07 leaves a safe margin.
+  // (A bigger box let the neighboring stickers outvote the center on scrambled faces.)
   function frontColor(d) {
     var w = d.width, h = d.height, cx = w / 2, cy = h / 2;
-    var r = Math.floor(Math.min(w, h) * 0.14);
+    var r = Math.floor(Math.min(w, h) * 0.07);
     var cnt = [0, 0, 0, 0, 0, 0], ok = 0, tot = 0, sr = 0, sg = 0, sb = 0;
     for (var y = cy - r; y < cy + r; y += 2) for (var x = cx - r; x < cx + r; x += 2) {
       if (x < 0 || y < 0 || x >= w || y >= h) continue;
