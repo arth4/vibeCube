@@ -631,18 +631,14 @@
     if (h < 170) return 'G';
     return 'B';
   }
-  var REF = [[200,202,180],[245,200,15],[245,120,25],[220,65,45],[20,185,70],[30,100,160]];
-  var REF_S = [0.0, 0.85, 0.75, 0.60, 0.75, 0.55];
+  // HSV gate, not RGB distance to photo-calibrated refs: phone cameras have
+  // their own white balance / gamma, so a sticker is "bright + saturated"
+  // (or bright + unsaturated for white). Hue ranges in nameColor do the rest.
   function stickerAt(r, g, b) {
-    var v = hsv(r, g, b), s = v[1];
-    var best = 0, bd = 1e9;
-    for (var k = 0; k < 6; k++) {
-      var dr = r - REF[k][0], dg = g - REF[k][1], db = b - REF[k][2];
-      var dd = dr * dr + dg * dg + db * db;
-      if (dd < bd) { bd = dd; best = k; }
-    }
-    if (bd >= 60 * 60) return false;
-    return REF_S[best] > 0 ? s >= REF_S[best] : s < 0.15;
+    var v = hsv(r, g, b), s = v[1], val = v[2];
+    if (val < 0.25) return false;          // too dark (shadow, black plastic)
+    if (s < 0.35) return val > 0.55;       // white sticker, incl. warm/cool camera cast: bright + mostly unsaturated
+    return s >= 0.45;                      // colored sticker: bright AND clearly saturated (walls/skin stay out)
   }
 
   // fast real-time face detector on a small frame (ImageData.data, w, h)
@@ -721,7 +717,7 @@
       return [lc, cc];
     }
     for (var th = -30; th <= 30; th += 3)
-      for (var d3 = 64; d3 <= 95; d3 += 4)
+      for (var d3 = 56; d3 <= 95; d3 += 4) // 56: face fitted into the on-screen aim square (landscape tolerance)
         for (var dx = -64; dx <= 64; dx += 8)
           for (var dy = -64; dy <= 64; dy += 8) {
             var c = facecov(cx0 + dx, cy0 + dy, d3, th);

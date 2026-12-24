@@ -219,17 +219,29 @@
   var aCan = document.createElement('canvas');
   var aCtx = aCan.getContext('2d', { willReadFrequently: true });
 
+  // the part of the sensor frame that is actually visible: object-fit:cover
+  // crops the video to the element (in portrait that's a narrow center strip)
+  function videoCrop() {
+    var vw = video.videoWidth, vh = video.videoHeight;
+    var ew = video.clientWidth, eh = video.clientHeight;
+    if (!vw || !vh || !ew || !eh) return null;
+    var scale = Math.max(ew / vw, eh / vh);
+    var sw = ew / scale, sh = eh / scale;
+    return [(vw - sw) / 2, (vh - sh) / 2, sw, sh];
+  }
   function smallFrame() {
-    var w = S, h = Math.max(1, Math.round(S * video.videoHeight / video.videoWidth));
+    var src = videoCrop() || [0, 0, video.videoWidth, video.videoHeight];
+    var w = S, h = Math.max(1, Math.round(S * src[3] / src[2]));
     aCan.width = w; aCan.height = h;
-    aCtx.drawImage(video, 0, 0, w, h);
+    aCtx.drawImage(video, src[0], src[1], src[2], src[3], 0, 0, w, h);
     return aCtx.getImageData(0, 0, w, h);
   }
   function fullFrame() {
-    var w = 520, h = Math.max(1, Math.round(w * video.videoHeight / video.videoWidth));
+    var src = videoCrop() || [0, 0, video.videoWidth, video.videoHeight];
+    var w = 520, h = Math.max(1, Math.round(w * src[3] / src[2]));
     var c = document.createElement('canvas'); c.width = w; c.height = h;
     var x = c.getContext('2d', { willReadFrequently: true });
-    x.drawImage(video, 0, 0, w, h);
+    x.drawImage(video, src[0], src[1], src[2], src[3], 0, 0, w, h);
     return { data: x.getImageData(0, 0, w, h), w: w, h: h };
   }
 
@@ -294,7 +306,7 @@
       hintEl.textContent = turnHint(seen, next) + '  (' + FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top)';
     } else {
       msgEl.textContent = 'Show the ' + FACE_WORD[next] + ' face';
-      hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top · hold the cube close so it fills the frame';
+      hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top · fit the face inside the square';
     }
   }
 
@@ -321,7 +333,7 @@
           }
         } else {
           msgEl.textContent = 'Could not read — try again';
-          hintEl.textContent = 'fill the frame with the ' + FACE_WORD[face] + ' face, ' + upWord(face) + ' on top';
+          hintEl.textContent = 'fit the ' + FACE_WORD[face] + ' face inside the square, ' + upWord(face) + ' on top';
         }
       } catch (e) { msgEl.textContent = 'Read error'; hintEl.textContent = String(e); }
       reading = false;
@@ -379,7 +391,7 @@
         + 'cl.buildTables();' // first solve warms up; the time budget covers solving only
         + 'cl.setProgress(function(nodes,now,cur){if(now-last>200){last=now;self.postMessage({t:"p",best:(cur&&cur.best)||null});}});'
         + 'var t0=Date.now(),seed=cl.fastSolve(d.st,d.fastMs);'
-        + 'if(!seed){var rem1=d.maxMs-(Date.now()-t0);if(rem1>4000)seed=cl.fastSolve(d.st,rem1-4000);}'
+        + 'if(!seed){var rem1=d.maxMs-(Date.now()-t0);if(rem1>2500)seed=cl.fastSolve(d.st,rem1-2500);}'
         + 'var sl=seed?seed.split(" ").length:0,'
         + 'sol=cl.solve(d.st,Math.max(1000,d.maxMs-(Date.now()-t0)),sl);'
         + 'cl.setProgress(null);'

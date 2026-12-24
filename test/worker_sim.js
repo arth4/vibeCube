@@ -8,7 +8,7 @@ const pump = 'self.onmessage=function(e){'
   + 'cl.buildTables();' // first solve warms up; the time budget covers solving only
   + 'cl.setProgress(function(nodes,now,cur){if(now-last>200){last=now;self.postMessage({t:"p",best:(cur&&cur.best)||null});}});'
   + 'var t0=Date.now(),seed=cl.fastSolve(d.st,d.fastMs);'
-  + 'if(!seed){var rem1=d.maxMs-(Date.now()-t0);if(rem1>4000)seed=cl.fastSolve(d.st,rem1-4000);}'
+  + 'if(!seed){var rem1=d.maxMs-(Date.now()-t0);if(rem1>2500)seed=cl.fastSolve(d.st,rem1-2500);}'
   + 'var sl=seed?seed.split(" ").length:0,'
   + 'sol=cl.solve(d.st,Math.max(1000,d.maxMs-(Date.now()-t0)),sl);'
   + 'cl.setProgress(null);'
