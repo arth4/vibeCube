@@ -1,26 +1,32 @@
 # vibeCube
 
 Scan a Rubik's cube with a phone camera, get an optimal (Kociemba two-phase, ≤ 20 HTM)
-solution — as a single self-contained HTML file, with a desktop Python package for
-photo-based solving.
+solution — as a single self-contained HTML file.
 
-## The phone app (index.html)
+## The web app (index.html)
 
-One self-contained file — no server, no dependencies. Open it over **HTTPS or
-localhost** (browser rule: `getUserMedia` needs a secure context; e.g.
-`npx serve`, or copy the file to any static host).
+One self-contained file — no server, no dependencies. Served from GitHub Pages
+(`arth4.github.io/vibeCube`), or open the file over **HTTPS or localhost** (browser
+rule: `getUserMedia` needs a secure context; e.g. `npx serve`).
 
 Flow:
 
 1. Tap **Start Camera**.
-2. The app tells you which face to show next and where it must sit
-   (F/B/L/R forward with **yellow on top**; U/D forward with **green on top**).
-   Holding the camera steady on the right face auto-captures it.
+2. The app tells you which face to show next and where it must sit:
+   - blue, red, green, orange forward, all with **yellow on top** (same 90° turn each time)
+   - white forward with **orange on top**, then yellow forward with **red on top**
+   Fill the face into the centered square and **tap** — the tap declares the face
+   (ground truth, never vetoed).
 3. After all 6 faces: the solver warms its tables (a few seconds, once) and shows
-   the solution move list plus a net preview of the state it read.
+   the solution move list plus a net preview of the state it read, within 10 s.
 
-If the read faces don't form a legal cube, it says **CV failed** — rescan. No
-fallback guessing, ever.
+Color naming is k-means over all 54 stickers (seeded by the 6 face centers, exposure-
+and white-balance-invariant), with an exactly-nine balance pass for boundary
+misreads. If the reads don't form a legal cube, it says **CV failed** with the
+sticker counts and a predicted net — rescan. No fallback guessing, ever.
+
+The start screen shows the app version (e.g. `v1.10`); every failure message carries
+it too. The version lives in `build.js` (`VCB_VER`), bumped on every push.
 
 ### Rebuild after editing src/
 
@@ -29,20 +35,6 @@ node build.js
 ```
 
 inlines `src/cubelib.js` + `src/ui.js` into `src/shell.html` → `index.html`.
-
-## Desktop package (photos → solution)
-
-```
-py desktop\solve.py --dir photos
-```
-
-Reads the face photos in `photos/`, does the same CV read, and solves with the
-`cube_solver` Kociemba package (optimal mode). A persistent daemon
-(`py desktop\solver_daemon.py`, port 8765) keeps the 1.6 GB pruning tables warm
-for repeated solves.
-
-Requires Python 3.12 + `numpy scipy pillow cube-solver`. Pruning tables live in
-`desktop/tables/` (gitignored, ~1.6 GB, auto-created on first run).
 
 ## Solver (pure JS, in src/cubelib.js)
 
@@ -65,14 +57,16 @@ coordinate transition is a well-defined slot-perm + constant delta.
 ## Tests
 
 ```
-node test\test_cubelib.js    # CV on the 6 reference photos + solve/round-trip
-node test\verify_coords.js   # oracle-checks all 6 coordinate transition tables
-node test\solver_bench.js    # table build time + solve times at depths 1..20
+node test\build_check.js   # built index.html parses, both scripts syntax-check
+node test\cv_fill.js       # readFace + naming contract (casts, dim, tilt, clusters, balance9)
+node test\cam_sim.js       # full scan through the REAL ui.js: clean, dark-center,
+                           #   warm-cast, shadow-repaired, shadow-failed + retry, dim room
+node test\ui_sim.js        # test mode: random cube → solution screen (seeded)
+node test\_phys.js         # 54-letter convention guard (face views, move tables)
+node test\test_cubelib.js  # solver: fixed hard state + seeded scrambles, round-trips
+node test\worker_sim.js    # the Web Worker solve path with its 10 s budget
+node test\solver_bench.js  # (optional, slow) table build + solve times at depths 1..20
 ```
-
-`test/ppm/` holds the 6 reference face photos (520 px PPM). `desktop\ref_solves.py`
-generates `desktop\ref_solves.txt` — 41 optimal solves from the Python oracle, for
-length comparison.
 
 ## Layout
 
@@ -81,10 +75,7 @@ index.html          built single-file app (regenerate with node build.js)
 src/cubelib.js      CV + piece model + two-phase Kociemba (pure JS, node-testable)
 src/ui.js           camera + guided-capture UI
 src/shell.html      HTML template with /*__CUBLIB__*/ /*__UI__*/ placeholders
-build.js            assembles index.html
-test/               node tests + ppm fixtures
-desktop/            Python: cv_read.py, solve.py, solver_daemon.py, cube_verify.py,
-                    ref_solves.py, tables/ (gitignored)
-photos/             the 6 face photos used for the desktop pipeline
+build.js            assembles index.html (+ VCB_VER version stamp)
+test/               node tests (see above)
 node/               portable node (gitignored) for machines without one
 ```
