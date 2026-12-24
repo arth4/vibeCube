@@ -378,8 +378,10 @@
         + 'var d=e.data,last=0,cl=self.cubelib;'
         + 'cl.buildTables();' // first solve warms up; the time budget covers solving only
         + 'cl.setProgress(function(nodes,now,cur){if(now-last>200){last=now;self.postMessage({t:"p",best:(cur&&cur.best)||null});}});'
-        + 'var t0=Date.now(),seed=cl.fastSolve(d.st,d.fastMs),'
-        + 'sl=seed?seed.split(" ").length:0,sol=cl.solve(d.st,Math.max(1000,d.maxMs-(Date.now()-t0)),sl);'
+        + 'var t0=Date.now(),seed=cl.fastSolve(d.st,d.fastMs);'
+        + 'if(!seed){var rem1=d.maxMs-(Date.now()-t0);if(rem1>4000)seed=cl.fastSolve(d.st,rem1-4000);}'
+        + 'var sl=seed?seed.split(" ").length:0,'
+        + 'sol=cl.solve(d.st,Math.max(1000,d.maxMs-(Date.now()-t0)),sl);'
         + 'cl.setProgress(null);'
         + 'self.postMessage({t:"done",sol:sol,seed:seed,timeout:cl._timedOut(),ms:Date.now()-t0});};';
       solverWorker = new Worker(URL.createObjectURL(
@@ -432,7 +434,7 @@
     if (typeof Worker === 'undefined' || !window.__CUBLIB_SRC) {
       // dev copy without the embedded lib: old blocking path (bar won't move)
       setTimeout(function () {
-        var seed = cl.fastSolve(st, 1500);
+        var seed = cl.fastSolve(st, 3000);
         var sol = cl.solve(st, Math.max(1000, SOLVE_BUDGET - (Date.now() - t0)), seed ? seed.split(' ').length : 0);
         done(sol, seed, cl._timedOut(), Date.now() - t0);
       }, 80);
@@ -444,7 +446,7 @@
       msgEl.textContent = 'Solver error';
       hintEl.textContent = String((e && e.message) || e);
     }
-    try { workerSolve(st, 1500, SOLVE_BUDGET, function (p) { best = p.best; }, done, err); }
+    try { workerSolve(st, 3000, SOLVE_BUDGET, function (p) { best = p.best; }, done, err); }
     catch (e) { err(e); }
   }
 

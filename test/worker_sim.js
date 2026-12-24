@@ -7,8 +7,10 @@ const pump = 'self.onmessage=function(e){'
   + 'var d=e.data,last=0,cl=self.cubelib;'
   + 'cl.buildTables();' // first solve warms up; the time budget covers solving only
   + 'cl.setProgress(function(nodes,now,cur){if(now-last>200){last=now;self.postMessage({t:"p",best:(cur&&cur.best)||null});}});'
-  + 'var t0=Date.now(),seed=cl.fastSolve(d.st,d.fastMs),'
-  + 'sl=seed?seed.split(" ").length:0,sol=cl.solve(d.st,Math.max(1000,d.maxMs-(Date.now()-t0)),sl);'
+  + 'var t0=Date.now(),seed=cl.fastSolve(d.st,d.fastMs);'
+  + 'if(!seed){var rem1=d.maxMs-(Date.now()-t0);if(rem1>4000)seed=cl.fastSolve(d.st,rem1-4000);}'
+  + 'var sl=seed?seed.split(" ").length:0,'
+  + 'sol=cl.solve(d.st,Math.max(1000,d.maxMs-(Date.now()-t0)),sl);'
   + 'cl.setProgress(null);'
   + 'self.postMessage({t:"done",sol:sol,seed:seed,timeout:cl._timedOut(),ms:Date.now()-t0});};';
 const msgs = [];
@@ -26,7 +28,7 @@ for (const n of [6, 12]) {
   msgs.length = 0;
   let st = cl.SOLVED.split('');
   for (let i = 0; i < n; i++) st = cl.applyMovePerm(st, cl.MOVES[(Math.random() * 18) | 0].perm);
-  self.onmessage({ data: { st: st.join(''), fastMs: 1500, maxMs: 8000 } });
+  self.onmessage({ data: { st: st.join(''), fastMs: 3000, maxMs: 10000 } });
   const done = msgs.find(m => m.t === 'done');
   const prog = msgs.filter(m => m.t === 'p').length;
   // answer = the better solution if the search beat the fast-mode seed, else the seed
