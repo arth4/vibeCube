@@ -7,8 +7,9 @@
 const fs = require('fs');
 
 const HEX = { W: [244, 244, 236], Y: [255, 213, 0], O: [255, 123, 0], R: [211, 47, 47], G: [30, 158, 48], B: [21, 101, 192] };
-let currentGrid = null; // 9-char grid, row-major = the camera view of the face
-let renderDim = 1;      // scene brightness factor (dim-room regression)
+let currentGrid = null;  // 9-char grid, row-major = the camera view of the face
+let renderDim = 1;       // scene brightness factor (dim-room regression)
+let renderCast = [1, 1, 1]; // per-channel light cast (warm-room regression)
 function renderGrid(grid, w, h, dim) {
   const data = new Uint8ClampedArray(w * h * 4);
   const face = 0.58 * Math.min(w, h), d3 = face / 3, half = face / 2, cx = w / 2, cy = h / 2;
@@ -23,6 +24,9 @@ function renderGrid(grid, w, h, dim) {
       }
     }
     if (dim) { c = [c[0] * dim, c[1] * dim, c[2] * dim]; }
+    if (renderCast[0] !== 1 || renderCast[1] !== 1 || renderCast[2] !== 1) {
+      c = [c[0] * renderCast[0], c[1] * renderCast[1], c[2] * renderCast[2]];
+    }
     const i = (y * w + x) * 4;
     data[i] = c[0]; data[i + 1] = c[1]; data[i + 2] = c[2]; data[i + 3] = 255;
   }
@@ -178,6 +182,41 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
     if (els.result.style.display === 'flex') break;
   }
   check(els.result.style.display === 'flex', 'scan completes after the dark-center retry');
+
+  // ---------- strong warm cast (the user's cream light) + re-shown face ----------
+  // two regressions in one scan: (1) the orange face captured right after the
+  // red face must not be false-rejected by the dup guard — the center-only
+  // check confused red/orange under this light, the grid check cannot; (2)
+  // re-showing an already-captured face must still be rejected (the guard's
+  // only remaining job). White renders as ~[209,186,122] cream here.
+  renderCast = [0.82, 0.73, 0.48];
+  els.again.onclick();
+  await wait(30);
+  video.onloadedmetadata();
+  await wait(90);
+  for (let i = 0; i < ORDER.length; i++) {
+    const f = ORDER[i];
+    if (i === 1) { // R is next: first re-show the already-captured F face
+      currentGrid = faceGrid('F');
+      await wait(60);
+      els.wrap._handlers.pointerdown({});
+      await wait(150);
+      check((els.msg.textContent || '').indexOf('That is the BLUE face') >= 0,
+        're-shown face rejected: ' + JSON.stringify(els.msg.textContent));
+    }
+    currentGrid = faceGrid(f);
+    await wait(60);
+    els.wrap._handlers.pointerdown({});
+    await wait(150);
+  }
+  for (let i = 0; i < 250; i++) {
+    await wait(100);
+    if (els.result.style.display === 'flex') break;
+  }
+  renderCast = [1, 1, 1];
+  check(els.result.style.display === 'flex', 'warm-cast scan with dup detour completes'
+    + ' [status: ' + JSON.stringify(els.msg.textContent) + ' / ' + JSON.stringify(els.err.textContent) + ']');
+  check(els.err.style.display !== 'block', 'no error on the warm-cast scan: ' + JSON.stringify(els.err.textContent));
 
   // ---------- one shadowed (dark) non-center sticker on F: repaired ----------
   // readFace sees no bright pixels -> the cell is guessed as the face color

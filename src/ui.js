@@ -180,6 +180,9 @@
   playBtn.addEventListener('click', togglePlay);
   var msgEl = $('msg'), hintEl = $('hint'), topEl = $('top'), barEl = $('bar');
   var errBox = $('err'), failNetEl = $('failNet'), solveWatchdog = null;
+  var VCB_V = window.__VCB_V || '?'; // build stamp from build.js (hash of the inlined code)
+  var verEl = $('ver');
+  if (verEl) verEl.textContent = 'build ' + VCB_V;
   // every failure must be VISIBLE: the start/result overlays (z-20) cover #status
   // (z-6), so a message set there while returning to the start screen is invisible.
   // fail() shows the problem on the start screen itself; nothing may fail silently.
@@ -190,7 +193,7 @@
     resultEl.style.display = 'none';
     startEl.style.display = 'flex';
     msgEl.textContent = title; hintEl.textContent = String(detail || '');
-    if (errBox) { errBox.textContent = title + (detail ? ' — ' + detail : ''); errBox.style.display = 'block'; }
+    if (errBox) { errBox.textContent = title + (detail ? ' — ' + detail : '') + ' · v' + VCB_V; errBox.style.display = 'block'; }
   }
   function clearFail() {
     if (errBox) errBox.style.display = 'none';
@@ -386,12 +389,19 @@
           hintEl.textContent = 'fit the ' + FACE_WORD[face] + ' face inside the square, ' + upWord(face) + ' on top';
         } else {
           var center = res.gridRGB[1][1];
-          var dup = null; // same color as a face already captured? -> wrong face shown.
-          // hue+sat distance (exposure- and white-balance-invariant): a same-face
-          // repeat under shifted light still reads as a dup; the closest different
-          // face pair (orange vs yellow) sits at ~450, the threshold is 300
-          for (var c in refs) {
-            if (cl.distHS(center, refs[c]) < 300) { dup = c; break; }
+          var dup = null; // re-showing a face already captured? -> wrong face shown.
+          // Compare the WHOLE 3x3 grid, not the center: a center box blended with a
+          // neighbor sticker of an already-captured color (an orange center beside a
+          // red ring sticker, warm light) false-positives the center-only check. Two
+          // different faces share at most a few stickers, so >= 7 of 9 matching is
+          // unambiguous. distHS per cell: exposure/white-balance-invariant.
+          for (var c in captured) {
+            var g = captured[c].gridRGB, match = 0;
+            for (var r = 0; r < 3; r++) for (var q = 0; q < 3; q++) {
+              var a = res.gridRGB[r][q], b = g[r][q];
+              if ((!a && !b) || (a && b && cl.distHS(a, b) < 300)) match++;
+            }
+            if (match >= 7) { dup = c; break; }
           }
           if (dup) {
             noteUntil = Date.now() + 3000;
