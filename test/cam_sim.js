@@ -97,6 +97,10 @@ st = st.join('');
 const FIDX = { U: 0, D: 9, F: 18, B: 27, L: 36, R: 45 };
 const grids = {};
 for (const f in FIDX) grids[f] = st.slice(FIDX[f], FIDX[f] + 9);
+// the capture protocol holds D with orange up, U with red up — what the camera
+// then sees is the convention grid rotated 90° CCW (ui.js rotates it back)
+const rotCCWstr = (g) => { const n = ['','','']; for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) n[r] += g[c * 3 + (2 - r)]; return n.join(''); };
+const faceGrid = (f) => (f === 'D' || f === 'U') ? rotCCWstr(grids[f]) : grids[f];
 const WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
 const ORDER = ['F', 'R', 'B', 'L', 'D', 'U']; // keep in sync with ui.js
 
@@ -122,7 +126,7 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   // overwritten by the live preview ~16ms after each read.
   for (let i = 0; i < ORDER.length; i++) {
     const f = ORDER[i];
-    currentGrid = grids[f];
+    currentGrid = faceGrid(f);
     await wait(60);
     els.wrap._handlers.pointerdown({});
     await wait(150);
@@ -164,7 +168,7 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
     'failure message persists on screen: ' + JSON.stringify(els.msg.textContent));
   // re-center: the face is readable now; finish the scan normally
   for (let i = 0; i < ORDER.length; i++) {
-    currentGrid = grids[ORDER[i]];
+    currentGrid = faceGrid(ORDER[i]);
     await wait(60);
     els.wrap._handlers.pointerdown({});
     await wait(150);
@@ -188,7 +192,7 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   await wait(90);
   const darkGrid = grids.F.split(''); darkGrid[darkIdx] = 'X';
   for (let i = 0; i < ORDER.length; i++) {
-    currentGrid = (ORDER[i] === 'F') ? darkGrid.join('') : grids[ORDER[i]];
+    currentGrid = (ORDER[i] === 'F') ? darkGrid.join('') : faceGrid(ORDER[i]);
     await wait(60);
     els.wrap._handlers.pointerdown({});
     await wait(150);
@@ -207,7 +211,7 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   await wait(90);
   for (let i = 0; i < ORDER.length; i++) {
     const f = ORDER[i];
-    currentGrid = grids[f];
+    currentGrid = faceGrid(f);
     await wait(60);
     els.wrap._handlers.pointerdown({});
     await wait(150);
@@ -234,7 +238,7 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
     'dim scene: no bogus "camera too dark" — hint: ' + JSON.stringify(els.hint.textContent));
   check(els.msg.textContent === 'I see BLUE — TAP the screen', 'dim face still recognized: ' + JSON.stringify(els.msg.textContent));
   for (let i = 0; i < ORDER.length; i++) {
-    currentGrid = grids[ORDER[i]];
+    currentGrid = faceGrid(ORDER[i]);
     await wait(60);
     els.wrap._handlers.pointerdown({});
     await wait(150);

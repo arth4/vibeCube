@@ -200,9 +200,11 @@
   var FACE_HEX = { W: '#f4f4ec', Y: '#ffd500', O: '#ff7b00', R: '#d32f2f', G: '#1e9e30', B: '#1565c0' };
   var FACE_WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
   // blue, red, green, orange — all with yellow on top: each is the same 90°
-  // turn of the cube, no flips; then the two caps, white then yellow, green on top
+  // turn of the cube, no flips; then the two caps in the easiest holds: white
+  // with orange on top (one tip back from the orange-forward hold), then yellow
+  // with red on top (flip it over)
   var ORDER = ['F', 'R', 'B', 'L', 'D', 'U'];
-  var UP_FOR = { F: 'Y', R: 'Y', B: 'Y', L: 'Y', U: 'B', D: 'B' };
+  var UP_FOR = { F: 'Y', R: 'Y', B: 'Y', L: 'Y', U: 'R', D: 'O' };
   var colorOf = function (face) { return cl.COLOR_FOR_FACE[face]; };
   var faceOfColor = {};
   Object.keys(cl.COLOR_FOR_FACE).forEach(function (f) { faceOfColor[cl.COLOR_FOR_FACE[f]] = f; });
@@ -550,6 +552,13 @@
     solveAndShow(randomState(), 'random cube');
   }
 
+  // 90° clockwise rotation of a 3x3 grid (new[r][c] = old[2-c][r])
+  function rotCW(g) {
+    var n = [];
+    for (var r = 0; r < 3; r++) { n.push([]); for (var c = 0; c < 3; c++) n[r].push(g[2 - c][r]); }
+    return n;
+  }
+
   function finish() {
     running = false;
     try {
@@ -564,7 +573,12 @@
         for (var c = 0; c < 3; c++) row.push(cl.nearestColor(g[r][c], refs, color));
         named.push(row);
       }
-      fof[faceOfColor[color]] = { grid: named };
+      var fname = faceOfColor[color];
+      // the capture protocol holds D with orange up and U with red up, but the
+      // 54-letter convention holds both with green up — that hold change is
+      // exactly a 90° CCW turn of the camera view, so rotate the captured grid
+      // back before assembly (CORNERS/EDGES/BASE stay as verified by _phys.js)
+      fof[fname] = { grid: (fname === 'D' || fname === 'U') ? rotCW(named) : named };
     }
     var st = cl.assemble(fof);
     if (!st) {
