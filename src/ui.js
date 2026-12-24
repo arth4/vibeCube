@@ -342,7 +342,7 @@
     var FIDX = { U: 0, D: 9, F: 18, B: 27, L: 36, R: 45 };
     var G = 2, F = S * 3 + G * 2;
     canvas.width = 4 * F + pad; canvas.height = 3 * F + pad;
-    x.fillStyle = '#222'; x.fillRect(0, 0, canvas.width, canvas.height);
+    x.fillStyle = '#000'; x.fillRect(0, 0, canvas.width, canvas.height);
     for (var i = 0; i < LAYOUT.length; i++) {
       var fn = LAYOUT[i][0], col = LAYOUT[i][1], row = LAYOUT[i][2], base = FIDX[fn];
       for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
