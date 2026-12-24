@@ -660,7 +660,7 @@
   // face = 58% of the smaller frame dimension, square-on. No search, and no grid
   // lines required (flush cubes): the 9 cells are read directly at their known
   // positions, each from its bright pixels; the center cell is the face's identity.
-  // Size is guaranteed 95-105% of the square; tolerates ~10% per-axis center
+  // Reads accurately at 90-125% of the square; tolerates ~10% per-axis center
   // offset and ~13 deg tilt on top of that.
   function readFace(data, w, h) {
     var W = w, H = h;
@@ -689,14 +689,16 @@
       gridRGB.push(rgbRow);
     }
     if (minBright < 0.8) return null; // nothing bright where the face should be
-    // wall guard: a real face has a hard edge (color step) somewhere past each of its
-    // 8 rays — the face boundary, or an internal sticker boundary on a scrambled face.
-    // A uniform background (wall) has no step. Require it in at least 4 of 8 rays.
+    // "is there a face" guard: a real face has a hard edge past the center, a
+    // uniform background (wall) has none. Wide window + low bar: a tap means the
+    // face fills the square, so it is often 10-25% oversize or off-center and the
+    // edge lands far outside a tight window; a bad tap is caught downstream
+    // (center vs learned refs, 9-of-each legality).
     var rays = 0;
     for (var a = 0; a < 8; a++) {
       var ang = a * Math.PI / 4, ux = Math.cos(ang), uy = Math.sin(ang);
       var prev = null, found = false;
-      for (var rad = 0.9 * d3; rad <= 1.75 * d3; rad += 6) { // face edge is at 1.42-1.58*d3 (size 95-105%)
+      for (var rad = 0.9 * d3; rad <= 2.3 * d3; rad += 6) { // edge: 1.12-2.25*d3 (size 90-130%, ±10% offset); corners ~2.0-2.8*d3
         var x2 = Math.round(cx + ux * rad), y2 = Math.round(cy + uy * rad);
         if (x2 < 2 || y2 < 2 || x2 >= W - 2 || y2 >= H - 2) break;
         var q = (y2 * W + x2) * 4;
@@ -709,7 +711,7 @@
       }
       if (found) rays++;
     }
-    if (rays < 4) return null; // no face edge: uniform background, not a cube
+    if (rays < 2) return null; // no hard edge anywhere: uniform background, not a cube
     return { grid: grid, gridRGB: gridRGB, cx: cx, cy: cy, d3: d3, th: 0 };
   }
 

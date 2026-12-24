@@ -56,6 +56,9 @@ check('L tilt8', gridOf(read(GRIDS.L, { tilt: 8 })), GRIDS.L);
 check('L off(8%,-6%)', gridOf(read(GRIDS.L, { ox: 0.08, oy: -0.06 })), GRIDS.L);
 check('L scale0.95 tilt-6', gridOf(read(GRIDS.L, { scale: 0.95, tilt: -6 })), GRIDS.L);
 check('R scale1.05', gridOf(read(GRIDS.R, { scale: 1.05 })), GRIDS.R);
+// "fills the square" means it often overshoots: bigger face + off-center must still read
+check('R scale1.2 (face overshoots the square)', gridOf(read(GRIDS.R, { scale: 1.2 })), GRIDS.R);
+check('B scale1.1 off(5%,4%)', gridOf(read(GRIDS.B, { scale: 1.1, ox: 0.05, oy: 0.04 })), GRIDS.B);
 // phone color casts + dim light
 check('R warm cast', gridOf(read(GRIDS.R, { cast: [1.1, 1.0, 0.85] })), GRIDS.R);
 check('B cool cast', gridOf(read(GRIDS.B, { cast: [0.9, 1.0, 1.15] })), GRIDS.B);
