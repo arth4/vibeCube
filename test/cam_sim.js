@@ -179,10 +179,9 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   }
   check(els.result.style.display === 'flex', 'scan completes after the dark-center retry');
 
-  // ---------- failure case: one shadowed (dark) non-center sticker on F ----------
-  // readFace sees no bright pixels there -> the cell is named by fallback -> the
-  // counts can't be 9-of-each -> CV failed. That failure must land on the START
-  // screen with the error box AND the predicted net, and a retry must succeed.
+  // ---------- one shadowed (dark) non-center sticker on F: repaired ----------
+  // readFace sees no bright pixels -> the cell is guessed as the face color
+  // (B 10 / X 8) -> balance9 moves the guessed cell back -> the scan succeeds
   let darkIdx = -1;
   for (let i = 0; i < 9; i++) if (i !== 4 && grids.F[i] !== 'B') { darkIdx = i; break; }
   check(darkIdx >= 0, 'test setup: F face has a non-center non-blue sticker to shadow');
@@ -190,39 +189,69 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   await wait(30);
   video.onloadedmetadata();
   await wait(90);
-  const darkGrid = grids.F.split(''); darkGrid[darkIdx] = 'X';
-  for (let i = 0; i < ORDER.length; i++) {
-    currentGrid = (ORDER[i] === 'F') ? darkGrid.join('') : faceGrid(ORDER[i]);
-    await wait(60);
-    els.wrap._handlers.pointerdown({});
-    await wait(150);
+  {
+    const darkGrid = grids.F.split(''); darkGrid[darkIdx] = 'X';
+    for (let i = 0; i < ORDER.length; i++) {
+      currentGrid = (ORDER[i] === 'F') ? darkGrid.join('') : faceGrid(ORDER[i]);
+      await wait(60);
+      els.wrap._handlers.pointerdown({});
+      await wait(150);
+    }
+    for (let i = 0; i < 250; i++) {
+      await wait(100);
+      if (els.result.style.display === 'flex') break;
+    }
+    check(els.result.style.display === 'flex', 'one shadowed sticker is balanced, scan succeeds');
+    check(els.err.style.display !== 'block', 'no error on the balanced scan: ' + JSON.stringify(els.err.textContent));
   }
-  check(els.start.style.display === 'flex', 'CV failed returns to the start screen');
-  check((els.err.textContent || '').indexOf('CV failed') >= 0,
-    'error box names the failure: ' + JSON.stringify(els.err.textContent));
-  check((els.err.textContent || '').indexOf('B 10') >= 0,
-    'error box names the bad counts: ' + JSON.stringify(els.err.textContent));
-  check(els.failNet.style.display === 'block', 'predicted net shown on failure');
 
-  // ---------- retry: same cube, every sticker visible -> must succeed ----------
-  els.begin.onclick();
+  // ---------- failure case: 4 shadowed stickers exceed the 2-move balance cap ----------
+  // a broken scan must still fail loudly: CV failed on the START screen with the
+  // error box AND the predicted net, and a retry must succeed.
+  const darkIdxes = [];
+  for (let i = 0; i < 9 && darkIdxes.length < 4; i++) if (i !== 4 && grids.F[i] !== 'B') darkIdxes.push(i);
+  check(darkIdxes.length === 4, 'test setup: F face has 4 non-center non-blue stickers to shadow');
+  els.again.onclick();
   await wait(30);
   video.onloadedmetadata();
   await wait(90);
-  for (let i = 0; i < ORDER.length; i++) {
-    const f = ORDER[i];
-    currentGrid = faceGrid(f);
-    await wait(60);
-    els.wrap._handlers.pointerdown({});
-    await wait(150);
+  {
+    const darkGrid = grids.F.split(''); darkIdxes.forEach(i => darkGrid[i] = 'X');
+    for (let i = 0; i < ORDER.length; i++) {
+      currentGrid = (ORDER[i] === 'F') ? darkGrid.join('') : faceGrid(ORDER[i]);
+      await wait(60);
+      els.wrap._handlers.pointerdown({});
+      await wait(150);
+    }
+    check(els.start.style.display === 'flex', 'CV failed returns to the start screen');
+    check((els.err.textContent || '').indexOf('CV failed') >= 0,
+      'error box names the failure: ' + JSON.stringify(els.err.textContent));
+    check((els.err.textContent || '').indexOf('B 11') >= 0,
+      'error box names the bad counts: ' + JSON.stringify(els.err.textContent));
+    check((els.err.textContent || '').indexOf('4 sticker(s) unreadable') >= 0,
+      'error box names the guessed cells: ' + JSON.stringify(els.err.textContent));
+    check(els.failNet.style.display === 'block', 'predicted net shown on failure');
+
+    // ---------- retry: same cube, every sticker visible -> must succeed ----------
+    els.begin.onclick();
+    await wait(30);
+    video.onloadedmetadata();
+    await wait(90);
+    for (let i = 0; i < ORDER.length; i++) {
+      const f = ORDER[i];
+      currentGrid = faceGrid(f);
+      await wait(60);
+      els.wrap._handlers.pointerdown({});
+      await wait(150);
+    }
+    for (let i = 0; i < 250; i++) {
+      await wait(100);
+      if (els.result.style.display === 'flex') break;
+    }
+    check(els.result.style.display === 'flex', 'retry after CV failed reaches the result screen');
+    check(els.err.style.display !== 'block', 'error box cleared on the retry');
+    check(els.failNet.style.display !== 'block', 'fail net hidden on the retry');
   }
-  for (let i = 0; i < 250; i++) {
-    await wait(100);
-    if (els.result.style.display === 'flex') break;
-  }
-  check(els.result.style.display === 'flex', 'retry after CV failed reaches the result screen');
-  check(els.err.style.display !== 'block', 'error box cleared on the retry');
-  check(els.failNet.style.display !== 'block', 'fail net hidden on the retry');
 
   // ---------- dim-room regression: the whole scene at 40% brightness ----------
   // a fixed brightness threshold used to reject every sticker here ("camera

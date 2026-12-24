@@ -788,6 +788,31 @@
     for (var i2 = 0; i2 < rgbList.length; i2++) names[i2] = rgbList[i2] ? keys[assign[i2]] : null;
     return names;
   }
+  // exactly-nine balancing: a legal cube has exactly 9 stickers per color, so
+  // any k-means surplus (R 10 / O 8) is by definition a boundary misassignment
+  // (red/orange is the usual one). Move the least-committed surplus cell — the
+  // one closest to the deficit color's center (unreadable cells are guesses,
+  // they move first) — into the deficit color, until every count is 9.
+  function balance9(names, cells, refs, maxMoves) {
+    if (maxMoves == null) maxMoves = 2; // more moves than this is a broken scan
+    var cnt = {}, i;
+    for (i = 0; i < names.length; i++) cnt[names[i]] = (cnt[names[i]] || 0) + 1;
+    var moved = 0;
+    for (var g = 0; g < maxMoves; g++) {
+      var over = null, under = null;
+      // scan refs (all 6 colors), not cnt: a deficit color may have 0 cells
+      for (var k in refs) { if ((cnt[k] || 0) > 9) over = k; if ((cnt[k] || 0) < 9) under = k; }
+      if (!over || !under) break; // already 9 of each
+      var bi = -1, bd = Infinity;
+      for (i = 0; i < names.length; i++) {
+        if (names[i] !== over) continue;
+        var d = cells[i] ? distHS(cells[i], refs[under]) : -1;
+        if (d < bd) { bd = d; bi = i; }
+      }
+      names[bi] = under; cnt[over]--; cnt[under] = (cnt[under] || 0) + 1; moved++;
+    }
+    return moved;
+  }
 
 
 
@@ -819,7 +844,7 @@
     MOVES: MOVES, SOLVED: SOLVED, GOAL: GOAL,
     hsv: hsv, nameColor: nameColor,
     readFace: readFace, assemble: assemble, distColor: distColor, distHS: distHS, nearestColor: nearestColor,
-    clusterRGB: clusterRGB,
+    clusterRGB: clusterRGB, balance9: balance9,
     COLOR_FOR_FACE: COLOR_FOR_FACE, buildTables: buildTables,
     CORNERS: CORNERS, EDGES: EDGES,
     _h1: h1, _h2: h2, _tables: function () { return T; },

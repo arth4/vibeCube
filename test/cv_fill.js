@@ -82,7 +82,33 @@ for (const f of ['U', 'D', 'F', 'B', 'L', 'R']) for (const ch of GRIDS[f]) { cel
 check('cluster: 54/54 with clean seeds', cl.clusterRGB(cells54, refs).every((nm, i) => nm === exp54[i]), true);
 var refsBad = { W: refs.W, Y: refs.Y, O: refs.O, R: refs.R, G: refs.G, B: [150, 165, 205] }; // glare pulled the blue center toward white
 check('cluster: 54/54 with contaminated blue seed', cl.clusterRGB(cells54, refsBad).every((nm, i) => nm === exp54[i]), true);
-// dim room: brightness is relative + naming is chromaticity (exposure-invariant),
+// exactly-9 balancing: a boundary mislabel (R 10 / O 8) is fixed by moving the
+// cell closest to the deficit color — the misread orange comes back
+{
+  const nm = exp54.slice();
+  const iO = nm.indexOf('O'); nm[iO] = 'R'; // that orange sticker read as red
+  const mv = cl.balance9(nm, cells54, refs);
+  const c = {}; nm.forEach(x => c[x] = (c[x] || 0) + 1);
+  check('balance9: R10/O8 -> 9 each, boundary cell returned', mv === 1 && nm[iO] === 'O' && c.R === 9 && c.O === 9, true);
+}
+// unreadable (guessed) cells move before real cells
+{
+  const nm = exp54.slice(), cb = cells54.slice();
+  const iG = nm.indexOf('G'); nm[iG] = 'B'; cb[iG] = null; // green sticker unreadable, guessed as blue
+  cl.balance9(nm, cb, refs);
+  check('balance9: unreadable guess moves first (B10/G8 -> G)', nm[iG] === 'G', true);
+}
+// cap: a catastrophe (all 9 greens read as blue) is NOT papered over — at most
+// 2 cells move, the counts stay broken, the legality check rejects the scan
+{
+  const nm = exp54.slice(), cb = cells54.slice();
+  let pos = -1;
+  for (let i = 0; i < 9; i++) { pos = nm.indexOf('G', pos + 1); nm[pos] = 'B'; cb[pos] = HEX.B; }
+  const mv = cl.balance9(nm, cb, refs);
+  const c = {}; nm.forEach(x => c[x] = (c[x] || 0) + 1);
+  check('balance9: catastrophe (B18/G0) not papered over (cap 2)', mv === 2 && c.B === 16 && c.G === 2, true);
+}
+// dim room: brightness is relative + naming is hue+sat (exposure-invariant),
 // so a dim face reads and names the same as a bright one — a tap declares the
 // face, the read accepts it as ground truth
 check('F dim0.35 (dim room)', gridOf(read(GRIDS.F, { dim: 0.35 })), GRIDS.F);

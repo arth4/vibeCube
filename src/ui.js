@@ -571,9 +571,6 @@
   function finish() {
     running = false;
     try {
-    // name every sticker by nearest learned reference (the 6 face centers);
-    // a cell with no bright pixels (shadow, cube edge) takes the face's own color —
-    // a wrong guess fails the 9-of-each-counts check -> rescan, never a wrong solve
     // name every cell by 6-cluster k-means seeded by the 6 learned centers:
     // each color is re-estimated from all of its ~9 stickers, so one bad
     // center read (glare, box half on a neighbor) can't bias its whole face
@@ -584,9 +581,16 @@
     }
     var names = cl.clusterRGB(cells, refs);
     for (var i = 0; i < names.length; i++) {
-      if (!fof[where[i][0]]) fof[where[i][0]] = { grid: [[null, null, null], [null, null, null], [null, null, null]] };
       // a cell with no readable pixels is guessed as the face's own color
-      fof[where[i][0]].grid[where[i][1]][where[i][2]] = names[i] || cl.COLOR_FOR_FACE[where[i][0]];
+      names[i] = names[i] || cl.COLOR_FOR_FACE[where[i][0]];
+    }
+    // a legal cube has exactly 9 of each color — fix a boundary misassignment
+    // (R 10 / O 8) instead of failing the scan; a broken scan needs more than
+    // 2 such moves and still fails loudly below
+    cl.balance9(names, cells, refs);
+    for (var i2 = 0; i2 < names.length; i2++) {
+      if (!fof[where[i2][0]]) fof[where[i2][0]] = { grid: [[null, null, null], [null, null, null], [null, null, null]] };
+      fof[where[i2][0]].grid[where[i2][1]][where[i2][2]] = names[i2];
     }
     // the capture protocol holds D with orange up and U with red up, but the
     // 54-letter convention holds both with green up — that hold change is
