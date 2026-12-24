@@ -1,50 +1,10 @@
-// CV end-to-end on the 6 reference photos + solver round-trip.
+// Solver tests on a fixed hard state (the user's cube) + random scrambles.
+// The CV contract is covered by test/cv_fill.js (synthetic fill-the-square faces).
 // Run: node test\test_cubelib.js   (any node; no deps)
-const fs = require('fs');
-const path = require('path');
 const cl = require('../src/cubelib.js');
 
-function readPpm(file) {
-  const buf = fs.readFileSync(file);
-  let i = 0;
-  function isws(c) { return c === 10 || c === 13 || c === 32 || c === 9; }
-  function token() {
-    while (i < buf.length && isws(buf[i])) i++;
-    if (buf[i] === 35) { while (i < buf.length && buf[i] !== 10) i++; }
-    let s = '';
-    while (i < buf.length && !isws(buf[i])) { s += String.fromCharCode(buf[i]); i++; }
-    return s;
-  }
-  token(); // magic
-  const w = parseInt(token());
-  const h = parseInt(token());
-  parseInt(token()); // maxval
-  i++; // single whitespace after maxval
-  const data = new Uint8Array(w * h * 4);
-  for (let p = 0; p < w * h; p++) {
-    data[p * 4] = buf[i++]; data[p * 4 + 1] = buf[i++]; data[p * 4 + 2] = buf[i++]; data[p * 4 + 3] = 255;
-  }
-  return { data, w, h };
-}
-
 let failed = 0;
-const dir = path.join(__dirname, 'ppm');
-const faceOfCenter = {};
-for (let n = 9; n <= 14; n++) {
-  const f = readPpm(path.join(dir, 'p' + String(n).padStart(2, '0') + '.ppm'));
-  const t0 = Date.now();
-  const res = cl.readFace(f.data, f.w, f.h);
-  const ms = Date.now() - t0;
-  if (!res) { console.log('photo', n, 'READ FAILED'); failed++; continue; }
-  const center = res.grid[1][1];
-  const face = Object.keys(cl.COLOR_FOR_FACE).find(k => cl.COLOR_FOR_FACE[k] === center);
-  faceOfCenter[face] = { grid: res.grid };
-  console.log('photo' + n, 'center', center, '-> face', face, '(' + ms + 'ms)');
-}
-const s54 = cl.assemble(faceOfCenter);
-const expect = 'OYGYYRBBYWWWWWWWWWYORGBYBBBYOBYGOGGGYRRGOROOOGBOGRBRRR';
-console.log('state54 =', s54);
-if (s54 !== expect) { console.log('STATE MISMATCH'); failed++; }
+const s54 = 'OYGYYRBBYWWWWWWWWWYORGBYBBBYOBYGOGGGYRRGOROOOGBOGRBRRR';
 
 function applySeq(st, moveNames) {
   for (const mn of moveNames) st = cl.applyMovePerm(st, cl.MOVES.find(m => m.name === mn).perm);

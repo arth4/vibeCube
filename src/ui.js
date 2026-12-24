@@ -245,18 +245,21 @@
     return { data: x.getImageData(0, 0, w, h), w: w, h: h };
   }
 
-  // dominant sticker color in the center box of the small frame
+  // dominant sticker color in the center box of the small frame.
+  // Presence = bright pixels (flush-cube, phone-proof); color = hue of the bright ones.
   function frontColor(d) {
     var w = d.width, h = d.height, cx = w / 2, cy = h / 2;
     var r = Math.floor(Math.min(w, h) * 0.14);
-    var cnt = [0, 0, 0, 0, 0, 0], ok = 0, tot = 0;
+    var cnt = [0, 0, 0, 0, 0, 0], ok = 0, tot = 0, sr = 0, sg = 0, sb = 0;
     for (var y = cy - r; y < cy + r; y += 2) for (var x = cx - r; x < cx + r; x += 2) {
       if (x < 0 || y < 0 || x >= w || y >= h) continue;
       var i = (y * w + x) * 4;
       tot++;
-      if (!cl.stickerAt(d[i], d[i + 1], d[i + 2])) continue;
+      sr += d[i]; sg += d[i + 1]; sb += d[i + 2];
+      var hv = cl.hsv(d[i], d[i + 1], d[i + 2]);
+      if (hv[2] < 0.28) continue;
       ok++;
-      var hv = cl.hsv(d[i], d[i + 1], d[i + 2]), s = hv[1], hh = hv[0];
+      var s = hv[1], hh = hv[0];
       var k = s < 0.15 ? 0 : (hh < 12 || hh >= 345 ? 3 : (hh < 40 ? 2 : (hh < 70 ? 1 : (hh < 170 ? 4 : 5))));
       cnt[k]++;
     }
@@ -264,7 +267,7 @@
     var best = -1, bv = 0;
     for (var k2 = 0; k2 < 6; k2++) if (cnt[k2] > bv) { bv = cnt[k2]; best = k2; }
     var cov = tot ? ok / tot : 0;
-    return { color: (cov > 0.5 && bv > tot * 0.2) ? names[best] : null, cov: cov };
+    return { color: (cov > 0.5 && bv > tot * 0.25) ? names[best] : null, cov: cov, avg: tot ? [sr / tot, sg / tot, sb / tot] : [0, 0, 0] };
   }
 
   function remaining() { return ORDER.filter(function (f) { return !captured[colorOf(f)]; }); }
@@ -306,7 +309,10 @@
       hintEl.textContent = turnHint(seen, next) + '  (' + FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top)';
     } else {
       msgEl.textContent = 'Show the ' + FACE_WORD[next] + ' face';
-      hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top · fit the face inside the square';
+      // live readout of what the detector sees, so a stuck screen is diagnosable on-device
+      var diag = fc.cov < 0.3 ? 'camera too dark'
+        : 'cam ' + Math.round(fc.avg[0]) + ',' + Math.round(fc.avg[1]) + ',' + Math.round(fc.avg[2]) + ' · bright ' + Math.round(fc.cov * 100) + '%';
+      hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top · fit the face inside the square · ' + diag;
     }
   }
 
@@ -478,7 +484,12 @@
     solveAndShow(st, 'first solve warms the solver tables');
   }
 
-  function loop() { if (running && !reading) frame(); if (running) requestAnimationFrame(loop); }
+  function loop() {
+    if (running && !reading) {
+      try { frame(); } catch (e) { msgEl.textContent = 'Analysis error'; hintEl.textContent = String(e); }
+    }
+    if (running) requestAnimationFrame(loop);
+  }
 
   function begin() {
     navigator.mediaDevices.getUserMedia({

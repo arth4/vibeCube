@@ -1,0 +1,72 @@
+// CV contract for the phone flow: the face is held to fill the centered aim square
+// (58% of the smaller frame dimension), on a FLUSH cube (no grid lines). readFace
+// must return the exact 3x3 grid, robust to size/offset/tilt error, phone color
+// casts and dim light. Ground truth = the 6 face grids of the user's cube.
+const cl = require('../src/cubelib.js');
+const HEX = { W: [244,244,236], Y: [255,213,0], O: [255,123,0], R: [211,47,47], G: [30,158,48], B: [21,101,192] };
+const GRIDS = { U: 'OYGYYRBBY', D: 'WWWWWWWWW', F: 'YORGBYBBB', B: 'YOBYGOGGG', L: 'YRRGOROOO', R: 'GBOGRBRRR' };
+const W = 520, H = 693;
+
+function render(grid, opt) {
+  opt = opt || {};
+  const face = 0.58 * Math.min(W, H) * (opt.scale || 1);
+  const d3 = face / 3;
+  const tilt = (opt.tilt || 0) * Math.PI / 180, st = Math.sin(tilt), ct = Math.cos(tilt);
+  const cx = W / 2 + (opt.ox || 0) * face, cy = H / 2 + (opt.oy || 0) * face;
+  const cast = opt.cast || [1, 1, 1], dim = opt.dim || 1;
+  const data = new Uint8Array(W * H * 4);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    // background: bright warm wall, slight gradient (the harsh case for the old color gates)
+    let c = [195 + 25 * (y / H), 155 + 15 * (x / W), 115];
+    if (grid) {
+      const dx = x - cx, dy = y - cy;
+      const u = dx * ct + dy * st, v = -dx * st + dy * ct;
+      const half = face / 2;
+      if (Math.abs(u) <= half && Math.abs(v) <= half) {
+        const col = Math.min(2, Math.max(0, Math.floor((u + half) / d3)));
+        const row = Math.min(2, Math.max(0, Math.floor((v + half) / d3)));
+        c = HEX[grid[row * 3 + col]];
+      }
+    }
+    const i = (y * W + x) * 4;
+    data[i] = Math.min(255, c[0] * cast[0] * dim);
+    data[i + 1] = Math.min(255, c[1] * cast[1] * dim);
+    data[i + 2] = Math.min(255, c[2] * cast[2] * dim);
+    data[i + 3] = 255;
+  }
+  return { data, w: W, h: H };
+}
+function gridOf(res) { return res && res.grid ? res.grid.map(r => r.join('')).join('') : null; }
+function read(grid, opt) { var f = render(grid, opt); return cl.readFace(f.data, f.w, f.h); }
+let failed = 0;
+const t0 = Date.now();
+function check(label, got, want) {
+  if (got !== want) { console.log('FAIL', label, 'got', got, 'want', want); failed++; }
+  else console.log('ok  ', label);
+}
+// the 6 faces, nominal hold
+for (const f in GRIDS) {
+  const res = read(GRIDS[f], {});
+  check('face ' + f, gridOf(res), GRIDS[f]);
+}
+// alignment imperfection: "close but not perfect" holds (offset and tilt ADD, so
+// the combined case stays inside what a steady hand manages)
+check('L tilt5 off(5%,-4%)', gridOf(read(GRIDS.L, { tilt: 5, ox: 0.05, oy: -0.04 })), GRIDS.L);
+check('L tilt8', gridOf(read(GRIDS.L, { tilt: 8 })), GRIDS.L);
+check('L off(8%,-6%)', gridOf(read(GRIDS.L, { ox: 0.08, oy: -0.06 })), GRIDS.L);
+check('L scale0.9 tilt-6', gridOf(read(GRIDS.L, { scale: 0.9, tilt: -6 })), GRIDS.L);
+check('R scale1.12', gridOf(read(GRIDS.R, { scale: 1.12 })), GRIDS.R);
+// phone color casts + dim light
+check('R warm cast', gridOf(read(GRIDS.R, { cast: [1.1, 1.0, 0.85] })), GRIDS.R);
+check('B cool cast', gridOf(read(GRIDS.B, { cast: [0.9, 1.0, 1.15] })), GRIDS.B);
+check('D dim', gridOf(read(GRIDS.D, { dim: 0.55 })), GRIDS.D);
+check('F dim+cast', gridOf(read(GRIDS.F, { dim: 0.6, cast: [1.05, 1.0, 0.9] })), GRIDS.F);
+// dark room: nothing bright where the face should be -> no read
+check('dark room -> null', read(GRIDS.F, { dim: 0.2 }) ? 'read' : 'null', 'null');
+// known limit: a bright wall with no cube reads as a uniform (wall-colored) grid;
+// assemble()'s legality check is the real safety net for that case.
+const wall = gridOf(read('', {}));
+const uniform = wall && new Set(wall.split('')).size === 1;
+check('wall uniform (documented limit)', uniform ? 'uniform:' + wall[0] : wall, 'uniform:' + (wall ? wall[0] : '?'));
+console.log('CV FILL ' + (failed ? 'FAILED' : 'OK') + ' (' + (Date.now() - t0) + 'ms)');
+process.exit(failed ? 1 : 0);

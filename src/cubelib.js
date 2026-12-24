@@ -631,148 +631,40 @@
     if (h < 170) return 'G';
     return 'B';
   }
-  // HSV gate, not RGB distance to photo-calibrated refs: phone cameras have
-  // their own white balance / gamma, so a sticker is "bright + saturated"
-  // (or bright + unsaturated for white). Hue ranges in nameColor do the rest.
-  function stickerAt(r, g, b) {
-    var v = hsv(r, g, b), s = v[1], val = v[2];
-    if (val < 0.25) return false;          // too dark (shadow, black plastic)
-    if (s < 0.35) return val > 0.55;       // white sticker, incl. warm/cool camera cast: bright + mostly unsaturated
-    return s >= 0.45;                      // colored sticker: bright AND clearly saturated (walls/skin stay out)
-  }
-
-  // fast real-time face detector on a small frame (ImageData.data, w, h)
-  function detectFace(data, w, h) {
-    var cx = w >> 1, cy = h >> 1;
-    var R = Math.floor(Math.min(w, h) * 0.16);
-    var cnt = [0,0,0,0,0,0], ok = 0, tot = 0;
-    var name = ['W','Y','O','R','G','B'];
-    for (var y = cy - R; y < cy + R; y += 2) {
-      for (var x = cx - R; x < cx + R; x += 2) {
-        if (x < 0 || y < 0 || x >= w || y >= h) continue;
-        var i = (y * w + x) * 4;
-        var r = data[i], g = data[i+1], b = data[i+2];
-        tot++;
-        if (!stickerAt(r, g, b)) continue;
-        ok++;
-        var v = hsv(r, g, b), s = v[1], hh = v[0];
-        var k = s < 0.15 ? 0 : (hh < 12 || hh >= 345 ? 3 : (hh < 40 ? 2 : (hh < 70 ? 1 : (hh < 170 ? 4 : 5))));
-        cnt[k]++;
-      }
-    }
-    var face = -1, best = 0;
-    for (var kk = 0; kk < 6; kk++) if (cnt[kk] > best) { best = cnt[kk]; face = kk; }
-    var cov = tot ? ok / tot : 0;
-    var faceName = cov > 0.5 && best > tot * 0.2 ? name[face] : null;
-    return { face: faceName, cov: cov };
-  }
-
-  // precise read on a full-res frame down-scaled to width 520 (ImageData.data,w,h)
+  // precise read on a full-res frame down-scaled to width 520 (ImageData.data,w,h).
+  // The face is held up to the on-screen square, so its geometry is known: centered,
+  // face = 58% of the smaller frame dimension, square-on. No search, and no grid
+  // lines required (flush cubes): the 9 cells are read directly at their known
+  // positions, each from its bright pixels; the center cell is the face's identity.
+  // Tolerates ~25% size error, ~8% per-axis center offset, ~10 deg tilt.
   function readFace(data, w, h) {
-    var H = h, W = w;
-    var s = new Float32Array(W * H), vv = new Float32Array(W * H);
-    var ok = new Uint8Array(W * H);
-    for (var i = 0, p = 0; p < W * H; i += 4, p++) {
-      var rgb = [data[i], data[i+1], data[i+2]];
-      var v = hsv(data[i], data[i+1], data[i+2]);
-      s[p] = v[1]; vv[p] = v[2];
-      ok[p] = stickerAt(data[i], data[i+1], data[i+2]) ? 1 : 0;
-    }
-    var dark = new Uint8Array(W * H);
-    for (var q = 0; q < W * H; q++) if (vv[q] < 0.72 && s[q] < 0.25) dark[q] = 1;
-    var D = dilateAny(dark, 8, W, H);
-
-    var cx0 = W >> 1, cy0 = H >> 1;
-    var best = null;
-    function facecov(cx, cy, d3, th) {
-      var t = th * Math.PI / 180, st = Math.sin(t), ct = Math.cos(t);
-      var L = 0, segs = 0;
-      for (var off = 0.5; off <= 1.51; off += 1.0) {
-        for (var sg = -1; sg <= 1; sg += 2) {
-          var u0 = sg * off * d3;
-          // horizontal-ish line (vary v)
-          for (var k = 0; k < 16; k++) {
-            var vsp = -1.5 * d3 + (3 * d3 * k) / 15;
-            var X = Math.round(cx - u0 * st + vsp * ct), Y = Math.round(cy + u0 * ct + vsp * st);
-            if (X >= 0 && Y >= 0 && X < W && Y < H) { L += D[Y * W + X]; segs++; }
-          }
-          for (var k2 = 0; k2 < 16; k2++) {
-            var usp = -1.5 * d3 + (3 * d3 * k2) / 15;
-            var X2 = Math.round(cx + u0 * ct - usp * st), Y2 = Math.round(cy + u0 * st + usp * ct);
-            if (X2 >= 0 && Y2 >= 0 && X2 < W && Y2 < H) { L += D[Y2 * W + X2]; segs++; }
-          }
-        }
-      }
-      var lc = segs ? L / segs : 0;
-      var r = Math.floor(0.30 * d3), cc = 0, cells = 0;
-      for (var ri = 0; ri < 3; ri++) for (var ci = 0; ci < 3; ci++) {
-        var ro = (ri - 1) * d3, co = (ci - 1) * d3;
-        var x = Math.round(cx + co * ct - ro * st), y = Math.round(cy + co * st + ro * ct);
-        var x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
-        var sum = 0, n = 0;
-        for (var yy = y0; yy < y1; yy++) for (var xx = x0; xx < x1; xx++) { sum += ok[yy * W + xx]; n++; }
-        cc += n ? sum / n : 0; cells++;
-      }
-      cc /= cells;
-      return [lc, cc];
-    }
-    for (var th = -30; th <= 30; th += 3)
-      for (var d3 = 56; d3 <= 112; d3 += 4) // 112: face filling the on-screen aim square is ~101 in portrait (58% of frame width)
-        for (var dx = -64; dx <= 64; dx += 8)
-          for (var dy = -64; dy <= 64; dy += 8) {
-            var c = facecov(cx0 + dx, cy0 + dy, d3, th);
-            if (c[0] < 0.12 || c[1] < 0.85) continue;
-            var score = c[1] * 100 + c[0] * 30;
-            if (!best || score > best[0]) best = [score, th, d3, cx0 + dx, cy0 + dy];
-          }
-    if (!best) return null;
-    var sc = best[0], th = best[1], d3 = best[2], cx = best[3], cy = best[4];
-    for (var th2 = th - 1; th2 <= th + 1.01; th2 += 0.5)
-      for (var d32 = d3 - 4; d32 <= d3 + 4; d32++)
-        for (var dx2 = -6; dx2 <= 6; dx2 += 2)
-          for (var dy2 = -6; dy2 <= 6; dy2 += 2) {
-            var c2 = facecov(cx + dx2, cy + dy2, d32, th2);
-            if (c2[0] < 0.12 || c2[1] < 0.85) continue;
-            var s2 = c2[1] * 100 + c2[0] * 30;
-            if (s2 > sc) { sc = s2; th = th2; d3 = d32; cx += dx2; cy += dy2; }
-          }
-    // sample 9 cells
-    var t = th * Math.PI / 180, st = Math.sin(t), ct = Math.cos(t);
-    var grid = [];
-    for (var i2 = 0; i2 < 3; i2++) {
+    var W = w, H = h;
+    var cx = W / 2, cy = H / 2;
+    var d3 = 0.58 * Math.min(W, H) / 3;
+    var grid = [], minBright = 1;
+    for (var i = 0; i < 3; i++) {
       var row = [];
-      for (var j2 = 0; j2 < 3; j2++) {
-        var ro = (i2 - 1) * d3, co = (j2 - 1) * d3;
-        var x = Math.round(cx + co * ct - ro * st), y = Math.round(cy + co * st + ro * ct);
-        var r = Math.floor(0.32 * d3);
-        var x0 = Math.max(0, x - r), x1 = Math.min(W, x + r + 1), y0 = Math.max(0, y - r), y1 = Math.min(H, y + r + 1);
-        var sr = 0, sg2 = 0, sb = 0, n = 0;
-        for (var yy = y0; yy < y1; yy++) for (var xx = x0; xx < x1; xx++) {
-          var px = yy * W + xx;
-          if (ok[px]) { sr += data[(px * 4)]; sg2 += data[px * 4 + 1]; sb += data[px * 4 + 2]; n++; }
-        }
-        row.push(n ? nameColor([sr / n, sg2 / n, sb / n]) : nameColor([data[(y * W + x) * 4], data[(y * W + x) * 4 + 1], data[(y * W + x) * 4 + 2]]));
+      for (var j = 0; j < 3; j++) {
+        var x = Math.round(cx + (j - 1) * d3), y = Math.round(cy + (i - 1) * d3);
+        var r = Math.floor(0.25 * d3);
+        var sr = 0, sg2 = 0, sb = 0, n = 0, m = 0;
+        for (var yy = Math.max(0, y - r); yy < Math.min(H, y + r + 1); yy++)
+          for (var xx = Math.max(0, x - r); xx < Math.min(W, x + r + 1); xx++) {
+            var p = (yy * W + xx) * 4;
+            m++;
+            if (hsv(data[p], data[p + 1], data[p + 2])[2] < 0.28) continue;
+            sr += data[p]; sg2 += data[p + 1]; sb += data[p + 2]; n++;
+          }
+        if (m && n / m < minBright) minBright = n / m;
+        row.push(n ? nameColor([sr / n, sg2 / n, sb / n]) : '?');
       }
       grid.push(row);
     }
-    return { grid: grid, cx: cx, cy: cy, d3: d3, th: th };
+    if (minBright < 0.8) return null; // nothing bright where the face should be
+    return { grid: grid, cx: cx, cy: cy, d3: d3, th: 0 };
   }
 
-  // dilate "any" over Chebyshev radius r via 2D prefix sum
-  function dilateAny(g, r, W, H) {
-    var P = new Int32Array((W + 1) * (H + 1));
-    for (var y = 0; y < H; y++) for (var x = 0; x < W; x++) {
-      P[(y + 1) * (W + 1) + (x + 1)] = g[y * W + x] + P[y * (W + 1) + (x + 1)] + P[(y + 1) * (W + 1) + x] - P[y * (W + 1) + x];
-    }
-    function box(x0, y0, x1, y1) {
-      if (x0 < 0) x0 = 0; if (y0 < 0) y0 = 0; if (x1 > W) x1 = W; if (y1 > H) y1 = H;
-      return P[y1 * (W + 1) + x1] - P[y0 * (W + 1) + x1] - P[y1 * (W + 1) + x0] + P[y0 * (W + 1) + x0];
-    }
-    var o = new Uint8Array(W * H);
-    for (var y2 = 0; y2 < H; y2++) for (var x2 = 0; x2 < W; x2++)
-      o[y2 * W + x2] = box(x2 - r, y2 - r, x2 + r + 1, y2 + r + 1) > 0 ? 1 : 0;
-    return o;
-  }
+
 
   // ---------------- assembly + legality ----------------
   // COLOR_FOR_FACE: U=Y D=W F=B(blue) B=G(green) L=O(orange) R=R(red)
@@ -800,8 +692,8 @@
     solve: solve, fastSolve: fastSolve, toPieceState: toPieceState, isSolved: isSolved, isSolvedPs: isSolvedPs,
     applyMovePerm: applyMovePerm, applyMovePs: applyMovePs, inG1: inG1,
     MOVES: MOVES, SOLVED: SOLVED, GOAL: GOAL,
-    hsv: hsv, nameColor: nameColor, stickerAt: stickerAt,
-    detectFace: detectFace, readFace: readFace, assemble: assemble,
+    hsv: hsv, nameColor: nameColor,
+    readFace: readFace, assemble: assemble,
     COLOR_FOR_FACE: COLOR_FOR_FACE, buildTables: buildTables,
     CORNERS: CORNERS, EDGES: EDGES,
     _h1: h1, _h2: h2, _tables: function () { return T; },
