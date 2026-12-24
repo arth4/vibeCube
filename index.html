@@ -1156,10 +1156,14 @@
     if (rem.length === 0) { finish(); return; }
     var next = rem[0], need = colorOf(next);
 
+    // live readout of what the detector sees, always shown: on-device diagnosis of wrong colors
+    var diag = fc.cov < 0.3 ? 'camera too dark'
+      : 'cam ' + Math.round(fc.avg[0]) + ',' + Math.round(fc.avg[1]) + ',' + Math.round(fc.avg[2]) + ' · bright ' + Math.round(fc.cov * 100) + '%';
+
     if (fc.color && fc.color === need) {
       if (fc.color === stable) stableCount++; else { stable = fc.color; stableCount = 1; }
       msgEl.textContent = 'HOLD STILL — reading soon';
-      hintEl.textContent = next === 'U' || next === 'D' ? 'keep ' + upWord(next) + ' on top' : 'keep ' + upWord(next) + ' on top';
+      hintEl.textContent = 'keep ' + upWord(next) + ' on top · ' + diag;
       if (stableCount >= 6 && fc.cov > 0.55) { capture(need, next); return; }
       return;
     }
@@ -1168,12 +1172,9 @@
     if (fc.color) {
       var seen = faceOfColor[fc.color];
       msgEl.textContent = 'I see ' + FACE_WORD[seen] + ' — I need ' + FACE_WORD[next];
-      hintEl.textContent = turnHint(seen, next) + '  (' + FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top)';
+      hintEl.textContent = turnHint(seen, next) + '  (' + FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top) · ' + diag;
     } else {
       msgEl.textContent = 'Show the ' + FACE_WORD[next] + ' face';
-      // live readout of what the detector sees, so a stuck screen is diagnosable on-device
-      var diag = fc.cov < 0.3 ? 'camera too dark'
-        : 'cam ' + Math.round(fc.avg[0]) + ',' + Math.round(fc.avg[1]) + ',' + Math.round(fc.avg[2]) + ' · bright ' + Math.round(fc.cov * 100) + '%';
       hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top · fit the face inside the square · ' + diag;
     }
   }
