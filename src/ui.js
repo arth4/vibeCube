@@ -353,8 +353,7 @@
           }
         }
       } catch (e) { msgEl.textContent = 'Read error'; hintEl.textContent = String(e); }
-      reading = false;
-      if (running) requestAnimationFrame(frame);
+      reading = false; // loop()'s next tick (~16ms) continues the analysis
     }, 60);
   }
 
@@ -490,13 +489,15 @@
 
   function finish() {
     running = false;
-    // name every sticker by nearest learned reference (the 6 face centers)
+    // name every sticker by nearest learned reference (the 6 face centers);
+    // a cell with no bright pixels (shadow, cube edge) takes the face's own color —
+    // a wrong guess fails the 9-of-each-counts check -> rescan, never a wrong solve
     var fof = {};
     for (var color in captured) {
       var g = captured[color].gridRGB, named = [];
       for (var r = 0; r < 3; r++) {
         var row = [];
-        for (var c = 0; c < 3; c++) row.push(cl.nearestColor(g[r][c], refs));
+        for (var c = 0; c < 3; c++) row.push(cl.nearestColor(g[r][c], refs, color));
         named.push(row);
       }
       fof[faceOfColor[color]] = { grid: named };

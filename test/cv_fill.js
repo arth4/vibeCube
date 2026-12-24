@@ -72,6 +72,7 @@ check('nearest cream white -> W', cl.nearestColor([249, 240, 168], refs), 'W');
 check('nearest true yellow -> Y', cl.nearestColor([255, 213, 0], refs), 'Y');
 check('nearest washed red -> R', cl.nearestColor([200, 120, 110], refs), 'R');
 check('nearest washed blue -> B', cl.nearestColor([90, 130, 180], refs), 'B');
+check('null cell (shadow/edge) -> fallback name', cl.nearestColor(null, refs, 'W'), 'W');
 // dark room: nothing bright where the center sticker is -> center unreadable (capture says "tap again")
 var dark = read(GRIDS.F, { dim: 0.2 });
 check('dark room -> center unreadable', dark.gridRGB[1][1] === null, true);

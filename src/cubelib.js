@@ -695,7 +695,8 @@
     var dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
     return dr * dr + dg * dg + db * db;
   }
-  function nearestColor(rgb, refs) {
+  function nearestColor(rgb, refs, fallback) {
+    if (!rgb) return fallback; // no bright pixels in this cell: the caller's best guess
     var best = null, bd = Infinity;
     for (var c in refs) {
       var d = distColor(rgb, refs[c]);
