@@ -179,6 +179,19 @@
   backBtn.addEventListener('click', stepBack);
   playBtn.addEventListener('click', togglePlay);
   var msgEl = $('msg'), hintEl = $('hint'), topEl = $('top'), barEl = $('bar');
+  var errBox = $('err'), solveWatchdog = null;
+  // every failure must be VISIBLE: the start/result overlays (z-20) cover #status
+  // (z-6), so a message set there while returning to the start screen is invisible.
+  // fail() shows the problem on the start screen itself; nothing may fail silently.
+  function fail(title, detail) {
+    running = false; reading = false;
+    if (solveWatchdog) { clearTimeout(solveWatchdog); solveWatchdog = null; }
+    resultEl.style.display = 'none';
+    startEl.style.display = 'flex';
+    msgEl.textContent = title; hintEl.textContent = String(detail || '');
+    if (errBox) { errBox.textContent = title + (detail ? ' — ' + detail : ''); errBox.style.display = 'block'; }
+  }
+  function clearFail() { if (errBox) errBox.style.display = 'none'; }
 
   var FACE_HEX = { W: '#f4f4ec', Y: '#ffd500', O: '#ff7b00', R: '#d32f2f', G: '#1e9e30', B: '#1565c0' };
   var FACE_WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
@@ -331,6 +344,7 @@
     msgEl.textContent = 'Reading ' + FACE_WORD[face] + ' face…';
     hintEl.textContent = 'hold still';
     setTimeout(function () {
+      if (!running) { reading = false; return; } // a fail() stopped the flow mid-read
       try {
         var f = fullFrame();
         var res = cl.readFace(f.data, f.w, f.h);
@@ -418,7 +432,17 @@
       else if (d.t === 'w2') onWarm();
       else if (d.t === 'done') onDone(d.sol, d.seed, d.timeout, d.ms);
     };
-    solverWorker.onerror = function (e) { onError(e); };
+    solverWorker.onerror = function (e) {
+      // dead or broken: kill it so the next solve starts a fresh worker
+      if (solverWorker) { try { solverWorker.terminate(); } catch (_) {} solverWorker = null; }
+      onError(e);
+    };
+    // a killed worker (phone reclaims memory) may fire no error at all: if nothing
+    // arrives within budget + generous warmup margin, say so instead of hanging
+    if (solveWatchdog) clearTimeout(solveWatchdog);
+    solveWatchdog = setTimeout(function () {
+      onError(new Error('the solver stopped responding — the phone may have killed it (low memory). Try again.'));
+    }, maxMs + 20000);
     solverWorker.postMessage({ st: st, fastMs: fastMs, maxMs: maxMs });
   }
 
@@ -444,24 +468,27 @@
     else startClock();
     function done(sol, seed, timedOut, ms) {
       solved = true;
-      barEl.style.width = '100%';
-      var answer, label;
-      if (sol) { answer = sol; label = timedOut ? 'best within 10s' : 'optimal'; }
-      // no better solution, and the search didn't time out => it proved nothing
-      // shorter exists => the fast-mode seed is itself the optimum
-      else if (seed) { answer = seed; label = timedOut ? 'near-optimal (complex state)' : 'optimal'; }
-      else {
-        startEl.style.display = 'flex';
-        msgEl.textContent = 'No solution in 10s';
-        hintEl.textContent = 'try again';
-        return;
+      if (solveWatchdog) { clearTimeout(solveWatchdog); solveWatchdog = null; }
+      try {
+        barEl.style.width = '100%';
+        var answer, label;
+        if (sol) { answer = sol; label = timedOut ? 'best within 10s' : 'optimal'; }
+        // no better solution, and the search didn't time out => it proved nothing
+        // shorter exists => the fast-mode seed is itself the optimum
+        else if (seed) { answer = seed; label = timedOut ? 'near-optimal (complex state)' : 'optimal'; }
+        else {
+          fail('No solution in 10s', 'the state is too complex for the time budget — scan again; a cleaner read usually works');
+          return;
+        }
+        resultEl.style.display = 'flex';
+        $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
+        $('moves').textContent = answer;
+        showStepper(answer, st);
+        $('resMeta').textContent = st;
+        netCanvas(st);
+      } catch (e) {
+        fail('Show error', ((e && e.message) || String(e)) + ' · answer: ' + (sol || seed || 'none'));
       }
-      resultEl.style.display = 'flex';
-      $('resTitle').textContent = 'Solution · ' + answer.split(' ').length + ' moves · ' + label + ' · ' + ms + ' ms';
-      $('moves').textContent = answer;
-      showStepper(answer, st);
-      $('resMeta').textContent = st;
-      netCanvas(st);
     }
     if (!useWorker) {
       // dev copy without the embedded lib: old blocking path
@@ -476,9 +503,7 @@
     }
     function err(e) {
       solved = true;
-      startEl.style.display = 'flex'; // retry path
-      msgEl.textContent = 'Solver error';
-      hintEl.textContent = String((e && e.message) || e);
+      fail('Solver error', ((e && e.message) || String(e)) + (e && e.lineno ? ' (worker line ' + e.lineno + ')' : ''));
     }
     try { workerSolve(st, 3000, SOLVE_BUDGET, function (p) { best = p.best; }, done, err,
       function () { warming = false; startClock(); }); }
@@ -487,11 +512,13 @@
 
   function runTest() { // test mode: skip the camera, solve a random state
     running = false;
+    clearFail();
     solveAndShow(randomState(), 'random cube');
   }
 
   function finish() {
     running = false;
+    try {
     // name every sticker by nearest learned reference (the 6 face centers);
     // a cell with no bright pixels (shadow, cube edge) takes the face's own color —
     // a wrong guess fails the 9-of-each-counts check -> rescan, never a wrong solve
@@ -515,6 +542,7 @@
     // is what pushes the first solve (table build) over the edge
     if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     solveAndShow(st, 'first solve warms the solver tables');
+    } catch (e) { fail('Scan error', (e && e.message) || String(e)); }
   }
 
   function loop() {
@@ -525,6 +553,7 @@
   }
 
   function begin() {
+    clearFail();
     navigator.mediaDevices.getUserMedia({
       video: { facingMode: { ideal: 'environment' } }, audio: false
     }).then(function (s) {
@@ -538,6 +567,17 @@
     }).catch(function (e) { msgEl.textContent = 'Camera error'; hintEl.textContent = String(e); });
   }
 
+  // last-resort net: any error that escapes to the page (uncaught script error,
+  // rejected promise — e.g. video.play() on some Androids) is shown, never swallowed
+  if (window.addEventListener) {
+    window.addEventListener('error', function (e) {
+      if (e.target && e.target !== window) return; // resource load, not a script error
+      fail('Error', (e.message || 'unknown') + (e.lineno ? ' (line ' + e.lineno + ')' : ''));
+    });
+    window.addEventListener('unhandledrejection', function (e) {
+      fail('Error', String((e.reason && (e.reason.message || e.reason)) || 'a promise was rejected'));
+    });
+  }
   $('begin').onclick = begin;
   // tap anywhere to capture the frame you are holding
   $('wrap').addEventListener('pointerdown', function () {

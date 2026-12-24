@@ -85,6 +85,9 @@
            font-family:Consolas,'Courier New',monospace; color:#ffd500; text-shadow:0 0 8px #ffd50044; }
   #net { max-width:92vw; max-height:34vh; border:1px solid #1565c066; box-shadow:0 0 18px #1565c044; }
   .small { font-size:14px; color:#f4f4ec; opacity:.6; }
+  #err { display:none; font-family:Consolas,'Courier New',monospace; font-size:14px; line-height:1.5;
+         color:#ff8a65; background:#d32f2f14; border:1px solid #d32f2f66; border-radius:10px;
+         padding:10px 14px; max-width:92%; word-break:break-word; text-align:left; }
 </style>
 </head>
 <body>
@@ -97,6 +100,7 @@
 
   <div id="start">
     <h1>Rubik Scanner</h1>
+    <div id="err"></div>
     <p class="small">Hold the cube in front of the camera. The app tells you which face to show next and where it is.</p>
     <button id="begin">Start Camera</button>
     <button id="testBtn" class="dim">Test: random cube</button>
