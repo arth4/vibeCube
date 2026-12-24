@@ -93,6 +93,20 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
     els.stepCard._handlers.click({ target: {} });
     check(els.stepCount.textContent !== before, 'tap advances stepper (' + before + ' -> ' + els.stepCount.textContent + ')');
   }
+  // play auto-advances one step per PLAY_MS; pause stops it (needs 3+ moves)
+  const PLAY_MS = 3000; // keep in sync with ui.js
+  const pm = /^(\d+) \/ (\d+)$/.exec(els.stepCount ? els.stepCount.textContent : '');
+  if (!failed && pm && Number(pm[2]) >= 3) {
+    els.playBtn._handlers.click({ target: {} }); // play
+    await wait(PLAY_MS + 800);
+    const afterPlay = els.stepCount.textContent;
+    els.playBtn._handlers.click({ target: {} }); // pause
+    await wait(PLAY_MS + 800);
+    check(afterPlay !== pm[1] + ' / ' + pm[2], 'play advanced a step (' + pm[1] + '/' + pm[2] + ' -> ' + afterPlay + ')');
+    check(els.stepCount.textContent === afterPlay, 'pause stops auto-advance (stayed at ' + afterPlay + ')');
+  } else if (!failed) {
+    console.log('ok   (play test skipped: too few moves)');
+  }
   console.log(failed ? 'UI SIM FAILED' : 'UI SIM PASSED');
   process.exit(failed);
 })();

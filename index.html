@@ -69,6 +69,7 @@
       <div id="stepBtns">
         <button id="backBtn">← back</button>
         <button id="nextBtn">next →</button>
+        <button id="playBtn" style="background:#3a3a46">▶ play</button>
       </div>
     </div>
     <div id="moves"></div>
@@ -916,6 +917,7 @@
   var video = $('video'), startEl = $('start'), resultEl = $('result');
   var stepCard = $('stepCard'), stepCount = $('stepCount'), stepBig = $('stepBig'),
       stepFace = $('stepFace'), stepTurn = $('stepTurn'), nextBtn = $('nextBtn'), backBtn = $('backBtn'),
+      playBtn = $('playBtn'),
       frontB = $('frontBefore'), frontA = $('frontAfter'),
       bCtx = frontB.getContext('2d'), aCtx = frontA.getContext('2d');
   var STEP_FACE = { U: 'TOP', D: 'BOTTOM', F: 'FRONT', B: 'BACK', L: 'LEFT', R: 'RIGHT' };
@@ -1038,23 +1040,48 @@
   }
   function stepNext() {
     if (!stepMoves.length) return;
+    setPlaying(false); // manual control stops auto-play
     if (stepIdx < stepMoves.length - 1) stepIdx++;
     else stepDone = true;
     renderStep();
   }
   function stepBack() {
+    setPlaying(false);
     if (stepDone) { stepDone = false; renderStep(); return; }
     if (stepIdx > 0) stepIdx--;
     renderStep();
+  }
+  // auto-play: one step per PLAY_MS (time for a real physical move)
+  var playTimer = null, PLAY_MS = 3000;
+  function setPlaying(p) {
+    if (playTimer) { clearTimeout(playTimer); playTimer = null; }
+    playBtn.textContent = p ? '⏸ pause' : '▶ play';
+    if (p) playTimer = setTimeout(playTick, PLAY_MS);
+  }
+  function playTick() {
+    if (stepDone) { setPlaying(false); return; }
+    if (stepIdx < stepMoves.length - 1) stepIdx++;
+    else stepDone = true;
+    renderStep();
+    if (stepDone) setPlaying(false);
+    else playTimer = setTimeout(playTick, PLAY_MS);
+  }
+  function togglePlay() {
+    if (playTimer) { setPlaying(false); return; }
+    if (!stepMoves.length) return;
+    if (stepDone) { stepDone = false; stepIdx = 0; renderStep(); } // replay from the start
+    setPlaying(true);
   }
   function showStepper(sol, state54) {
     stepMoves = sol ? sol.split(' ') : [];
     stepState = state54;
     stepIdx = 0; stepDone = false;
+    setPlaying(false);
     renderStep();
   }
-  stepCard.addEventListener('click', function (e) { if (e.target !== backBtn) stepNext(); });
+  stepCard.addEventListener('click', function (e) { if (e.target !== backBtn && e.target !== playBtn) stepNext(); });
   backBtn.addEventListener('click', stepBack);
+  playBtn.addEventListener('click', togglePlay);
   var msgEl = $('msg'), hintEl = $('hint'), topEl = $('top'), barEl = $('bar');
 
   var FACE_HEX = { W: '#f4f4ec', Y: '#ffd500', O: '#ff7b00', R: '#d32f2f', G: '#1e9e30', B: '#1565c0' };
