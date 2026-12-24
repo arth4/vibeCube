@@ -645,9 +645,9 @@
     var W = w, H = h;
     var cx = W / 2, cy = H / 2;
     var d3 = 0.58 * Math.min(W, H) / 3;
-    var grid = [], minBright = 1;
+    var grid = [], gridRGB = [], minBright = 1;
     for (var i = 0; i < 3; i++) {
-      var row = [];
+      var row = [], rgbRow = [];
       for (var j = 0; j < 3; j++) {
         var x = Math.round(cx + (j - 1) * d3), y = Math.round(cy + (i - 1) * d3);
         var r = Math.floor(0.18 * d3); // small box: size is known to ±5%, so offset/tilt get the headroom
@@ -660,9 +660,12 @@
             sr += data[p]; sg2 += data[p + 1]; sb += data[p + 2]; n++;
           }
         if (m && n / m < minBright) minBright = n / m;
-        row.push(n ? nameColor([sr / n, sg2 / n, sb / n]) : '?');
+        var avg = n ? [sr / n, sg2 / n, sb / n] : null;
+        row.push(avg ? nameColor(avg) : '?');
+        rgbRow.push(avg);
       }
       grid.push(row);
+      gridRGB.push(rgbRow);
     }
     if (minBright < 0.8) return null; // nothing bright where the face should be
     // wall guard: a real face has a hard edge (color step) somewhere past each of its
@@ -686,7 +689,22 @@
       if (found) rays++;
     }
     if (rays < 4) return null; // no face edge: uniform background, not a cube
-    return { grid: grid, cx: cx, cy: cy, d3: d3, th: 0 };
+    return { grid: grid, gridRGB: gridRGB, cx: cx, cy: cy, d3: d3, th: 0 };
+  }
+
+  // reference-based naming: refs = {colorName: [r,g,b]} collected from the centers
+  // of captured faces — ground truth for how each color looks under this lighting
+  function distColor(a, b) {
+    var dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
+    return dr * dr + dg * dg + db * db;
+  }
+  function nearestColor(rgb, refs) {
+    var best = null, bd = Infinity;
+    for (var c in refs) {
+      var d = distColor(rgb, refs[c]);
+      if (d < bd) { bd = d; best = c; }
+    }
+    return best;
   }
 
 
@@ -718,7 +736,7 @@
     applyMovePerm: applyMovePerm, applyMovePs: applyMovePs, inG1: inG1,
     MOVES: MOVES, SOLVED: SOLVED, GOAL: GOAL,
     hsv: hsv, nameColor: nameColor,
-    readFace: readFace, assemble: assemble,
+    readFace: readFace, assemble: assemble, distColor: distColor, nearestColor: nearestColor,
     COLOR_FOR_FACE: COLOR_FOR_FACE, buildTables: buildTables,
     CORNERS: CORNERS, EDGES: EDGES,
     _h1: h1, _h2: h2, _tables: function () { return T; },

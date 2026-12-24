@@ -74,7 +74,7 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   const msg = els.msg.textContent, hint = els.hint.textContent;
   console.log('msg:  ' + JSON.stringify(msg));
   console.log('hint: ' + JSON.stringify(hint));
-  check(msg === 'HOLD STILL — reading soon', 'live preview sees the blue face');
+  check(msg === 'I see BLUE — TAP the screen', 'live preview sees the blue face (tap flow)');
   check(hint.indexOf('NaN') < 0, 'cam readout contains real numbers');
   console.log(failed ? 'CAM SIM FAILED' : 'CAM SIM PASSED');
   process.exit(failed);

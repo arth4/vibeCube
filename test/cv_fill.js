@@ -63,6 +63,12 @@ check('B cool cast', gridOf(read(GRIDS.B, { cast: [0.9, 1.0, 1.15] })), GRIDS.B)
 check('D warm cast (cream white)', gridOf(read(GRIDS.D, { cast: [1.15, 1.02, 0.72] })), GRIDS.D);
 check('D dim', gridOf(read(GRIDS.D, { dim: 0.55 })), GRIDS.D);
 check('F dim+cast', gridOf(read(GRIDS.F, { dim: 0.6, cast: [1.05, 1.0, 0.9] })), GRIDS.F);
+// reference naming: learned centers as refs; cream white must name W, washed colors stay true
+var refs = { W: [255, 249, 170], Y: [255, 213, 0], O: [255, 123, 0], R: [211, 47, 47], G: [30, 158, 48], B: [21, 101, 192] };
+check('nearest cream white -> W', cl.nearestColor([249, 240, 168], refs), 'W');
+check('nearest true yellow -> Y', cl.nearestColor([255, 213, 0], refs), 'Y');
+check('nearest washed red -> R', cl.nearestColor([200, 120, 110], refs), 'R');
+check('nearest washed blue -> B', cl.nearestColor([90, 130, 180], refs), 'B');
 // dark room: nothing bright where the face should be -> no read
 check('dark room -> null', read(GRIDS.F, { dim: 0.2 }) ? 'read' : 'null', 'null');
 // uniform wall: bright, but no face edge on any ray -> rejected, not read

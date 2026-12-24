@@ -181,39 +181,15 @@
   var FACE_WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
   var ORDER = ['F', 'R', 'B', 'L', 'U', 'D'];
   var UP_FOR = { F: 'Y', R: 'Y', B: 'Y', L: 'Y', U: 'B', D: 'B' };
-  // when face V is toward the camera, clockwise from TOP: where the other faces sit
-  var AROUND = {
-    F: ['U', 'R', 'D', 'L'],
-    B: ['U', 'L', 'D', 'R'],
-    L: ['U', 'F', 'D', 'B'],
-    R: ['U', 'B', 'D', 'F'],
-    U: ['B', 'R', 'F', 'L'],
-    D: ['B', 'L', 'F', 'R']
-  };
-  var OPP = { U: 'D', D: 'U', F: 'B', B: 'F', L: 'R', R: 'L' };
   var colorOf = function (face) { return cl.COLOR_FOR_FACE[face]; };
   var faceOfColor = {};
   Object.keys(cl.COLOR_FOR_FACE).forEach(function (f) { faceOfColor[cl.COLOR_FOR_FACE[f]] = f; });
 
   function upWord(face) { return FACE_WORD[faceOfColor[UP_FOR[face]]]; }
 
-  // where is target T relative to visible face V?
-  function turnHint(V, T) {
-    if (T === V) return 'hold still';
-    if (T === OPP[V]) return 'it is on the BACK — flip the cube over';
-    var a = AROUND[V];
-    for (var i = 0; i < 4; i++) if (a[i] === T) {
-      if (i === 0) return 'it is on TOP — tilt the cube toward you';
-      if (i === 2) return 'it is on the BOTTOM — tilt the cube away from you';
-      if (i === 1) return 'it is to your RIGHT — turn the cube LEFT';
-      return 'it is to your LEFT — turn the cube RIGHT';
-    }
-    return 'rotate the cube to show it';
-  }
-
   var captured = {};      // color -> {grid:3x3}
   var reading = false, running = false, stream = null;
-  var stable = null, stableCount = 0, frameNo = 0;
+  var frameNo = 0, guideFace = null;
 
   var S = 120;
   var aCan = document.createElement('canvas');
@@ -291,6 +267,24 @@
     }
   }
 
+  // small 3D cube: front = the face to show, top = what goes on top
+  var guideCtx = $('cubeGuide').getContext('2d');
+  function drawGuide(face) {
+    var x = guideCtx, S = 56, ox = 12, oy = 32, d = 20;
+    x.clearRect(0, 0, 96, 96);
+    x.lineWidth = 2; x.strokeStyle = '#000';
+    x.fillStyle = FACE_HEX[UP_FOR[face]];
+    x.beginPath(); x.moveTo(ox, oy); x.lineTo(ox + S, oy); x.lineTo(ox + S + d, oy - d); x.lineTo(ox + d, oy - d); x.closePath(); x.fill(); x.stroke();
+    x.fillStyle = '#2a2a2a';
+    x.beginPath(); x.moveTo(ox + S, oy); x.lineTo(ox + S + d, oy - d); x.lineTo(ox + S + d, oy + S - d); x.lineTo(ox + S, oy + S); x.closePath(); x.fill(); x.stroke();
+    x.fillStyle = FACE_HEX[colorOf(face)];
+    x.fillRect(ox, oy, S, S); x.strokeRect(ox, oy, S, S);
+    var tc = UP_FOR[face];
+    x.fillStyle = (tc === 'W' || tc === 'Y') ? '#222' : '#fff';
+    x.font = '700 11px system-ui, Arial'; x.textAlign = 'center'; x.textBaseline = 'middle';
+    x.fillText('TOP', ox + S / 2 + d / 2, oy - d / 2);
+  }
+
   function frame() {
     frameNo++;
     if (frameNo % 2) return; // ~30fps analysis
@@ -298,30 +292,29 @@
     var fc = frontColor(d);
     var rem = remaining();
     if (rem.length === 0) { finish(); return; }
-    var next = rem[0], need = colorOf(next);
-
-    // live readout of what the detector sees, always shown: on-device diagnosis of wrong colors
+    var next = rem[0];
+    if (next !== guideFace) { guideFace = next; drawGuide(next); }
+    // live readout: a hint for the tap, plus on-device diagnosis of wrong colors
     var diag = fc.cov < 0.3 ? 'camera too dark'
       : 'cam ' + Math.round(fc.avg[0]) + ',' + Math.round(fc.avg[1]) + ',' + Math.round(fc.avg[2]) + ' · bright ' + Math.round(fc.cov * 100) + '%';
 
-    if (fc.color && fc.color === need) {
-      if (fc.color === stable) stableCount++; else { stable = fc.color; stableCount = 1; }
-      msgEl.textContent = 'HOLD STILL — reading soon';
-      hintEl.textContent = 'keep ' + upWord(next) + ' on top · ' + diag;
-      if (stableCount >= 6 && fc.cov > 0.55) { capture(need, next); return; }
-      return;
-    }
-    stable = null; stableCount = 0;
-
-    if (fc.color) {
+    if (fc.color === colorOf(next)) {
+      msgEl.textContent = 'I see ' + FACE_WORD[next] + ' — TAP the screen';
+      hintEl.textContent = 'tap when the face fills the square · ' + diag;
+    } else if (fc.color) {
       var seen = faceOfColor[fc.color];
       msgEl.textContent = 'I see ' + FACE_WORD[seen] + ' — I need ' + FACE_WORD[next];
-      hintEl.textContent = turnHint(seen, next) + '  (' + FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top) · ' + diag;
+      hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top, then tap · ' + diag;
     } else {
       msgEl.textContent = 'Show the ' + FACE_WORD[next] + ' face';
-      hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top · fit the face inside the square · ' + diag;
+      hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top · tap when it fills the square · ' + diag;
     }
   }
+
+  // the learned reference for each color: the bright-pixel average of that face's
+  // CENTER sticker — ground truth for how the color looks under this lighting.
+  // All other stickers are named by nearest reference (no hue thresholds).
+  var refs = {};
 
   function capture(color, face) {
     reading = true;
@@ -331,33 +324,31 @@
       try {
         var f = fullFrame();
         var res = cl.readFace(f.data, f.w, f.h);
-        if (res) {
-          if (res.grid[1][1] !== color) {
-            // center disagrees with the fast detector — don't trust this read
-            msgEl.textContent = 'Read looks wrong — try again';
-            hintEl.textContent = 'center should be ' + FACE_WORD[face];
+        if (!res || !res.gridRGB[1][1]) {
+          msgEl.textContent = 'Could not read — tap again';
+          hintEl.textContent = 'fit the ' + FACE_WORD[face] + ' face inside the square, ' + upWord(face) + ' on top';
+        } else {
+          var center = res.gridRGB[1][1];
+          var dup = null; // same color as a face already captured? -> wrong face shown
+          for (var c in refs) {
+            if (cl.distColor(center, refs[c]) < 2500) { dup = c; break; }
+          }
+          if (dup) {
+            msgEl.textContent = 'That is the ' + FACE_WORD[faceOfColor[dup]] + ' face — I need ' + FACE_WORD[face];
+            hintEl.textContent = 'center should be ' + FACE_WORD[face] + ' · tap again when ready';
           } else {
-            captured[color] = { grid: res.grid };
+            refs[color] = center;
+            captured[color] = { grid: res.grid, gridRGB: res.gridRGB };
             updateChips();
-            stable = null; stableCount = 0;
             var rem = remaining();
             msgEl.textContent = 'Got ' + FACE_WORD[face] + '!';
-            hintEl.textContent = rem.length ? 'next: ' + FACE_WORD[rem[0]] + ' forward, ' + upWord(rem[0]) + ' on top' : 'solving…';
+            hintEl.textContent = rem.length ? 'next: ' + FACE_WORD[rem[0]] + ' forward, ' + upWord(rem[0]) + ' on top · tap when in the square' : 'solving…';
           }
-        } else {
-          msgEl.textContent = 'Could not read — try again';
-          hintEl.textContent = 'fit the ' + FACE_WORD[face] + ' face inside the square, ' + upWord(face) + ' on top';
         }
       } catch (e) { msgEl.textContent = 'Read error'; hintEl.textContent = String(e); }
       reading = false;
       if (running) requestAnimationFrame(frame);
     }, 60);
-  }
-
-  function buildFaceState() {
-    var fof = {};
-    for (var color in captured) fof[faceOfColor[color]] = captured[color];
-    return fof;
   }
 
   // cube net on a canvas (S = facelet size, pad = outer padding, rad = corner radius)
@@ -482,7 +473,18 @@
 
   function finish() {
     running = false;
-    var st = cl.assemble(buildFaceState());
+    // name every sticker by nearest learned reference (the 6 face centers)
+    var fof = {};
+    for (var color in captured) {
+      var g = captured[color].gridRGB, named = [];
+      for (var r = 0; r < 3; r++) {
+        var row = [];
+        for (var c = 0; c < 3; c++) row.push(cl.nearestColor(g[r][c], refs));
+        named.push(row);
+      }
+      fof[faceOfColor[color]] = { grid: named };
+    }
+    var st = cl.assemble(fof);
     if (!st) {
       msgEl.textContent = 'CV failed';
       hintEl.textContent = 'the reads don\'t form a legal cube — scan again';
@@ -505,7 +507,7 @@
       stream = s; video.srcObject = s;
       video.onloadedmetadata = function () {
         video.play();
-        captured = {}; updateChips();
+        captured = {}; refs = {}; guideFace = null; updateChips();
         startEl.style.display = 'none';
         running = true; requestAnimationFrame(loop);
       };
@@ -513,11 +515,17 @@
   }
 
   $('begin').onclick = begin;
+  // tap anywhere to capture the frame you are holding
+  $('wrap').addEventListener('pointerdown', function () {
+    if (!running || reading) return;
+    var rem = remaining();
+    if (rem.length) capture(colorOf(rem[0]), rem[0]);
+  });
   $('testBtn').onclick = runTest;
   $('testAgain').onclick = function () { resultEl.style.display = 'none'; runTest(); };
   $('again').onclick = function () {
     resultEl.style.display = 'none';
-    captured = {}; stable = null; stableCount = 0; updateChips();
+    captured = {}; refs = {}; guideFace = null; updateChips();
     running = true; requestAnimationFrame(loop);
   };
 })();
