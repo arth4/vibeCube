@@ -48,21 +48,24 @@
   function frontArrow(canvas, size, tok) {
     var face = tok[0], mod = tok.length > 1 ? tok[1] : '';
     var x = canvas.getContext('2d'), cx = size / 2, cy = size / 2, D = Math.PI / 180;
-    var L = Math.round(size * 0.12), R = Math.round(size * 0.27), m = Math.round(size * 0.07);
+    var L = Math.round(size * 0.2), R = Math.round(size * 0.27), m = Math.round(size * 0.07);
     var H = Math.max(6, Math.round(size * 0.06)), lw1 = Math.max(3, size / 40), lw2 = Math.max(1.5, size / 80);
+    var wS = Math.round(lw1 * 1.75), hS = Math.round(H * 1.5); // straight (U/D/L/R) arrows: chunkier than the arcs
     x.lineCap = 'round';
-    function headAt(a, b, ang) {
+    function headAt(a, b, ang, h) {
+      h = h || H;
       x.fillStyle = '#fff'; x.strokeStyle = '#111'; x.lineWidth = 2;
       x.beginPath();
       x.moveTo(a, b);
-      x.lineTo(a - H * Math.cos(ang - 0.5), b - H * Math.sin(ang - 0.5));
-      x.lineTo(a - H * Math.cos(ang + 0.5), b - H * Math.sin(ang + 0.5));
+      x.lineTo(a - h * Math.cos(ang - 0.5), b - h * Math.sin(ang - 0.5));
+      x.lineTo(a - h * Math.cos(ang + 0.5), b - h * Math.sin(ang + 0.5));
       x.closePath(); x.fill(); x.stroke();
     }
-    function line(a0, b0, a1, b1) {
-      x.lineWidth = lw1; x.strokeStyle = '#111';
+    function line(a0, b0, a1, b1, w) {
+      w = w || lw1;
+      x.lineWidth = w; x.strokeStyle = '#111';
       x.beginPath(); x.moveTo(a0, b0); x.lineTo(a1, b1); x.stroke();
-      x.lineWidth = lw2; x.strokeStyle = '#fff';
+      x.lineWidth = Math.max(1.5, w / 2); x.strokeStyle = '#fff';
       x.beginPath(); x.moveTo(a0, b0); x.lineTo(a1, b1); x.stroke();
     }
     function times2() { // "x2" badge at the view center, for half turns
@@ -91,13 +94,13 @@
     if (face === 'U' || face === 'D') {
       var y = face === 'U' ? m : size - m;
       var s = (face === 'U' ? -1 : 1) * (mod === "'" ? -1 : 1); // U: front-top strip goes left, D: front-bottom goes right
-      if (mod === '2') { line(cx - L, y, cx + L, y); headAt(cx - L, y, Math.PI); headAt(cx + L, y, 0); times2(); }
-      else { line(cx - L * s, y, cx + L * s, y); headAt(cx + L * s, y, s > 0 ? 0 : Math.PI); }
+      if (mod === '2') { line(cx - L, y, cx + L, y, wS); headAt(cx - L, y, Math.PI, hS); headAt(cx + L, y, 0, hS); times2(); }
+      else { line(cx - L * s, y, cx + L * s, y, wS); headAt(cx + L * s, y, s > 0 ? 0 : Math.PI, hS); }
     } else {
       var xx = face === 'L' ? m : size - m;
-      var s2 = mod === "'" ? -1 : 1; // L and R both push the front column down (un-primed)
-      if (mod === '2') { line(xx, cy - L, xx, cy + L); headAt(xx, cy - L, -Math.PI / 2); headAt(xx, cy + L, Math.PI / 2); times2(); }
-      else { line(xx, cy - L * s2, xx, cy + L * s2); headAt(xx, cy + L * s2, s2 > 0 ? Math.PI / 2 : -Math.PI / 2); }
+      var s2 = (face === 'R') === (mod === "'") ? 1 : -1; // L: front column down, R: front column up (un-primed)
+      if (mod === '2') { line(xx, cy - L, xx, cy + L, wS); headAt(xx, cy - L, -Math.PI / 2, hS); headAt(xx, cy + L, Math.PI / 2, hS); times2(); }
+      else { line(xx, cy - L * s2, xx, cy + L * s2, wS); headAt(xx, cy + L * s2, s2 > 0 ? Math.PI / 2 : -Math.PI / 2, hS); }
     }
   }
 
@@ -179,9 +182,9 @@
 
   var FACE_HEX = { W: '#f4f4ec', Y: '#ffd500', O: '#ff7b00', R: '#d32f2f', G: '#1e9e30', B: '#1565c0' };
   var FACE_WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
-  // snake order: every face is adjacent to the one before it (F-R-U-B-L-D),
-  // so each capture is a small cube move, never a flip
-  var ORDER = ['F', 'R', 'U', 'B', 'L', 'D'];
+  // blue, red, green, orange — all with yellow on top: each is the same 90°
+  // turn of the cube, no flips; then the two caps, white then yellow, green on top
+  var ORDER = ['F', 'R', 'B', 'L', 'D', 'U'];
   var UP_FOR = { F: 'Y', R: 'Y', B: 'Y', L: 'Y', U: 'B', D: 'B' };
   var colorOf = function (face) { return cl.COLOR_FOR_FACE[face]; };
   var faceOfColor = {};
