@@ -5,7 +5,7 @@ const lib = fs.readFileSync(__dirname + '/../src/cubelib.js', 'utf8');
 // must stay in sync with the pump string in src/ui.js
 const pump = 'self.onmessage=function(e){'
   + 'var d=e.data,last=0,cl=self.cubelib;'
-  + 'cl.buildTables();' // first solve warms up; the time budget covers solving only
+  + 'cl.buildTables();self.postMessage({t:"w2"});' // first solve warms up; the time budget covers solving only
   + 'cl.setProgress(function(nodes,now,cur){if(now-last>200){last=now;self.postMessage({t:"p",best:(cur&&cur.best)||null});}});'
   + 'var t0=Date.now(),seed=cl.fastSolve(d.st,d.fastMs);'
   + 'if(!seed){var rem1=d.maxMs-(Date.now()-t0);if(rem1>2500)seed=cl.fastSolve(d.st,rem1-2500);}'

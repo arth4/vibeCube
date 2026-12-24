@@ -381,19 +381,40 @@
       }
       EEP_TRANS[m] = ept;
     }
+    // level-synchronous BFS with bitset frontiers: peak memory is dist + 3 bitsets
+    // (~6 MB on the largest table) instead of a full Int32Array queue (~22 MB) —
+    // the difference is what keeps the first solve alive on a phone
     function pairBFS(sizeA, sizeB, transA, transB, moves, seedA, seedB) {
-      var N = sizeA * sizeB;
-      var dist = new Uint8Array(N); dist.fill(255);
-      var q = new Int32Array(N), head = 0, tail = 0;
+      var N = sizeA * sizeB, W = (N + 7) >> 3;
+      var dist = new Uint8Array(N);
+      var seen = new Uint8Array(W), cur = new Uint8Array(W), nxt = new Uint8Array(W);
       var seed = (seedA || 0) * sizeB + (seedB || 0);
-      dist[seed] = 0; q[tail++] = seed;
-      while (head < tail) {
-        var code = q[head++], nd = dist[code] + 1;
-        var b = code % sizeB, a = (code - b) / sizeB;
-        for (var i = 0; i < moves.length; i++) {
-          var mm = moves[i], nc = transA[mm][a] * sizeB + transB[mm][b];
-          if (dist[nc] === 255) { dist[nc] = nd; q[tail++] = nc; }
+      seen[seed >> 3] |= 1 << (seed & 7);
+      cur[seed >> 3] |= 1 << (seed & 7);
+      dist[seed] = 0;
+      for (var d = 0; ; d++) {
+        var nset = 0;
+        for (var w = 0; w < W; w++) {
+          var by = cur[w];
+          if (!by) continue;
+          for (var bit = 0; bit < 8; bit++) {
+            if (!(by & (1 << bit))) continue;
+            var code = (w << 3) + bit;
+            var b = code % sizeB, a = (code - b) / sizeB;
+            for (var i = 0; i < moves.length; i++) {
+              var nc = transA[moves[i]][a] * sizeB + transB[moves[i]][b];
+              var m2 = 1 << (nc & 7);
+              if (seen[nc >> 3] & m2) continue;
+              seen[nc >> 3] |= m2;
+              nxt[nc >> 3] |= m2;
+              dist[nc] = d + 1;
+              nset++;
+            }
+          }
         }
+        if (!nset) break;
+        var t = cur; cur = nxt; nxt = t;
+        nxt.fill(0);
       }
       return dist;
     }

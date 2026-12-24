@@ -179,7 +179,9 @@
 
   var FACE_HEX = { W: '#f4f4ec', Y: '#ffd500', O: '#ff7b00', R: '#d32f2f', G: '#1e9e30', B: '#1565c0' };
   var FACE_WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
-  var ORDER = ['F', 'R', 'B', 'L', 'U', 'D'];
+  // snake order: every face is adjacent to the one before it (F-R-U-B-L-D),
+  // so each capture is a small cube move, never a flip
+  var ORDER = ['F', 'R', 'U', 'B', 'L', 'D'];
   var UP_FOR = { F: 'Y', R: 'Y', B: 'Y', L: 'Y', U: 'B', D: 'B' };
   var colorOf = function (face) { return cl.COLOR_FOR_FACE[face]; };
   var faceOfColor = {};
@@ -388,11 +390,11 @@
   // the bar sweeps, the "best so far" text ticks, and the UI never freezes.
   // The worker keeps the pruning tables warm for every later solve.
   var solverWorker = null;
-  function workerSolve(st, fastMs, maxMs, onProg, onDone, onError) {
+  function workerSolve(st, fastMs, maxMs, onProg, onDone, onError, onWarm) {
     if (!solverWorker) {
       var pump = 'self.onmessage=function(e){'
         + 'var d=e.data,last=0,cl=self.cubelib;'
-        + 'cl.buildTables();' // first solve warms up; the time budget covers solving only
+        + 'cl.buildTables();self.postMessage({t:"w2"});' // first solve warms up; the time budget covers solving only
         + 'cl.setProgress(function(nodes,now,cur){if(now-last>200){last=now;self.postMessage({t:"p",best:(cur&&cur.best)||null});}});'
         + 'var t0=Date.now(),seed=cl.fastSolve(d.st,d.fastMs);'
         + 'if(!seed){var rem1=d.maxMs-(Date.now()-t0);if(rem1>2500)seed=cl.fastSolve(d.st,rem1-2500);}'
@@ -406,6 +408,7 @@
     solverWorker.onmessage = function (e) {
       var d = e.data;
       if (d.t === 'p') onProg(d);
+      else if (d.t === 'w2') onWarm();
       else if (d.t === 'done') onDone(d.sol, d.seed, d.timeout, d.ms);
     };
     solverWorker.onerror = function (e) { onError(e); };
@@ -415,17 +418,23 @@
   function solveAndShow(st, hint) {
     startEl.style.display = 'none';
     resultEl.style.display = 'none';
-    var t0 = Date.now();
     barEl.style.width = '0%';
     hintEl.textContent = hint;
-    var best = 0, solved = false;
-    (function clock() { // wall-clock driven: paints even while the worker hammers
-      if (solved) return;
-      var el = Date.now() - t0;
-      barEl.style.width = Math.min(100, el / SOLVE_BUDGET * 100) + '%';
-      msgEl.textContent = 'Solving… ' + Math.round(el / 1000) + 's' + (best ? ' · best so far ' + best + ' moves' : '');
-      requestAnimationFrame(clock);
-    })();
+    var useWorker = typeof Worker !== 'undefined' && !!window.__CUBLIB_SRC;
+    var best = 0, solved = false, warming = useWorker && !solverWorker;
+    function startClock() { // wall-clock driven: paints even while the worker hammers
+      if (solved || warming) return;
+      var t0 = Date.now();
+      (function clock() {
+        if (solved) return;
+        var el = Date.now() - t0;
+        barEl.style.width = Math.min(100, el / SOLVE_BUDGET * 100) + '%';
+        msgEl.textContent = 'Solving… ' + Math.round(el / 1000) + 's' + (best ? ' · best so far ' + best + ' moves' : '');
+        requestAnimationFrame(clock);
+      })();
+    }
+    if (warming) msgEl.textContent = 'Warming up the solver (first time only)…';
+    else startClock();
     function done(sol, seed, timedOut, ms) {
       solved = true;
       barEl.style.width = '100%';
@@ -447,12 +456,14 @@
       $('resMeta').textContent = st;
       netCanvas(st);
     }
-    if (typeof Worker === 'undefined' || !window.__CUBLIB_SRC) {
-      // dev copy without the embedded lib: old blocking path (bar won't move)
+    if (!useWorker) {
+      // dev copy without the embedded lib: old blocking path
+      var dt0 = Date.now();
+      startClock();
       setTimeout(function () {
         var seed = cl.fastSolve(st, 3000);
-        var sol = cl.solve(st, Math.max(1000, SOLVE_BUDGET - (Date.now() - t0)), seed ? seed.split(' ').length : 0);
-        done(sol, seed, cl._timedOut(), Date.now() - t0);
+        var sol = cl.solve(st, Math.max(1000, SOLVE_BUDGET - (Date.now() - dt0)), seed ? seed.split(' ').length : 0);
+        done(sol, seed, cl._timedOut(), Date.now() - dt0);
       }, 80);
       return;
     }
@@ -462,7 +473,8 @@
       msgEl.textContent = 'Solver error';
       hintEl.textContent = String((e && e.message) || e);
     }
-    try { workerSolve(st, 3000, SOLVE_BUDGET, function (p) { best = p.best; }, done, err); }
+    try { workerSolve(st, 3000, SOLVE_BUDGET, function (p) { best = p.best; }, done, err,
+      function () { warming = false; startClock(); }); }
     catch (e) { err(e); }
   }
 
@@ -490,6 +502,9 @@
       hintEl.textContent = 'the reads don\'t form a legal cube — scan again';
       return;
     }
+    // free the camera while the solver runs: on a phone its stream + codec memory
+    // is what pushes the first solve (table build) over the edge
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; }
     solveAndShow(st, 'first solve warms the solver tables');
   }
 
@@ -526,6 +541,7 @@
   $('again').onclick = function () {
     resultEl.style.display = 'none';
     captured = {}; refs = {}; guideFace = null; updateChips();
-    running = true; requestAnimationFrame(loop);
+    if (stream) { running = true; requestAnimationFrame(loop); }
+    else begin(); // the camera was released for the solver — start it again
   };
 })();
