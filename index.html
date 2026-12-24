@@ -919,8 +919,10 @@
       frontB = $('frontBefore'), frontA = $('frontAfter'),
       bCtx = frontB.getContext('2d'), aCtx = frontA.getContext('2d');
   var STEP_FACE = { U: 'TOP', D: 'BOTTOM', F: 'FRONT', B: 'BACK', L: 'LEFT', R: 'RIGHT' };
+  // direction words and arrows are all from the FRONT view's point of view:
+  // B (clockwise as seen from behind) is counter-clockwise as seen from the front
   var VIEW = { U: 'looking down from above', D: 'looking up from below', F: 'looking straight at the front',
-               B: 'looking straight at the back', L: 'looking at the left side', R: 'looking at the right side' };
+               B: 'as seen from the front', L: 'looking at the left side', R: 'looking at the right side' };
   var stepMoves = [], stepIdx = 0, stepDone = false, stepState = null;
 
   // state54 after the first k moves have been done
@@ -977,8 +979,9 @@
         headAt(cx + R * Math.cos(a1 * D), cy + R * Math.sin(a1 * D),
                ccw ? a1 * D - Math.PI / 2 : a1 * D + Math.PI / 2);
       }
+      var ccw = (mod === "'") !== (face === 'B'); // B drawn as seen from the front
       if (mod === '2') { arcTip(-170, -10, false); arcTip(10, 170, false); }
-      else if (mod === "'") arcTip(20, -160, true);
+      else if (ccw) arcTip(20, -160, true);
       else arcTip(-160, 20, false);
       return;
     }
@@ -1019,8 +1022,9 @@
     stepCount.textContent = (stepIdx + 1) + ' / ' + stepMoves.length;
     stepBig.textContent = tok;
     stepFace.textContent = STEP_FACE[f] + ' face (' + FACE_WORD[f].toLowerCase() + ')';
+    var cw = (mod === "'") !== (f === 'B'); // matches the arrow: front-view direction
     stepTurn.textContent = (mod === '2' ? 'Turn it a half turn (180°)'
-      : 'Turn it ' + (mod === "'" ? 'counter-clockwise' : 'clockwise') + ' (a quarter turn)')
+      : 'Turn it ' + (cw ? 'counter-clockwise' : 'clockwise') + ' (a quarter turn)')
       + ' — ' + VIEW[f];
     nextBtn.textContent = stepIdx === stepMoves.length - 1 ? 'done ✓' : 'next →';
   }
