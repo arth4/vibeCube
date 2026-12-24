@@ -59,6 +59,8 @@ check('R scale1.05', gridOf(read(GRIDS.R, { scale: 1.05 })), GRIDS.R);
 // phone color casts + dim light
 check('R warm cast', gridOf(read(GRIDS.R, { cast: [1.1, 1.0, 0.85] })), GRIDS.R);
 check('B cool cast', gridOf(read(GRIDS.B, { cast: [0.9, 1.0, 1.15] })), GRIDS.B);
+// strong warm cast: white renders as cream (~255,249,170, s=0.33, h=56deg) — must stay W, not Y
+check('D warm cast (cream white)', gridOf(read(GRIDS.D, { cast: [1.15, 1.02, 0.72] })), GRIDS.D);
 check('D dim', gridOf(read(GRIDS.D, { dim: 0.55 })), GRIDS.D);
 check('F dim+cast', gridOf(read(GRIDS.F, { dim: 0.6, cast: [1.05, 1.0, 0.9] })), GRIDS.F);
 // dark room: nothing bright where the face should be -> no read

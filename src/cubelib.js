@@ -625,6 +625,9 @@
     var v = hsv(rgb[0], rgb[1], rgb[2]);
     var s = v[1], h = v[0];
     if (s < 0.15) return 'W';
+    // white under a camera white-balance cast (warm cream, cool, fluorescent green):
+    // still bright + low-saturation. Real cube colors stay s >= ~0.7, so 0.5 is safe.
+    if (s < 0.5 && v[2] > 0.6) return 'W';
     if (h < 12 || h >= 345) return 'R';
     if (h < 40) return 'O';
     if (h < 70) return 'Y';

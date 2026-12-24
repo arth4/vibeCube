@@ -264,7 +264,9 @@
       if (hv[2] < 0.28) continue;
       ok++;
       var s = hv[1], hh = hv[0];
-      var k = s < 0.15 ? 0 : (hh < 12 || hh >= 345 ? 3 : (hh < 40 ? 2 : (hh < 70 ? 1 : (hh < 170 ? 4 : 5))));
+      // same white rule as nameColor: cast-white (e.g. cream under warm light) is
+      // bright + low-saturation; real cube colors stay s >= ~0.7
+      var k = s < 0.15 ? 0 : (s < 0.5 && hv[2] > 0.6 ? 0 : (hh < 12 || hh >= 345 ? 3 : (hh < 40 ? 2 : (hh < 70 ? 1 : (hh < 170 ? 4 : 5)))));
       cnt[k]++;
     }
     var names = ['W', 'Y', 'O', 'R', 'G', 'B'];
