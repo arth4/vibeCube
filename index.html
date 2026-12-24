@@ -1104,7 +1104,8 @@
     var c = document.createElement('canvas'); c.width = w; c.height = h;
     var x = c.getContext('2d', { willReadFrequently: true });
     x.drawImage(video, src[0], src[1], src[2], src[3], 0, 0, w, h);
-    return { data: x.getImageData(0, 0, w, h), w: w, h: h };
+    // .data — the raw pixel array (readFace indexes it directly; an ImageData object is not an array)
+    return { data: x.getImageData(0, 0, w, h).data, w: w, h: h };
   }
 
   // the center sticker's color — the face's ground truth (a face is named by its
@@ -1112,15 +1113,16 @@
   // smaller frame dim, so one sticker is ~0.193 of it; 0.07 leaves a safe margin.
   // (A bigger box let the neighboring stickers outvote the center on scrambled faces.)
   function frontColor(d) {
-    var w = d.width, h = d.height, cx = w / 2, cy = h / 2;
+    // integer center: a fractional cy makes (y * w + x) land on the wrong column
+    var data = d.data, w = d.width, h = d.height, cx = Math.round(w / 2), cy = Math.round(h / 2);
     var r = Math.floor(Math.min(w, h) * 0.07);
     var cnt = [0, 0, 0, 0, 0, 0], ok = 0, tot = 0, sr = 0, sg = 0, sb = 0;
     for (var y = cy - r; y < cy + r; y += 2) for (var x = cx - r; x < cx + r; x += 2) {
       if (x < 0 || y < 0 || x >= w || y >= h) continue;
       var i = (y * w + x) * 4;
       tot++;
-      sr += d[i]; sg += d[i + 1]; sb += d[i + 2];
-      var hv = cl.hsv(d[i], d[i + 1], d[i + 2]);
+      sr += data[i]; sg += data[i + 1]; sb += data[i + 2];
+      var hv = cl.hsv(data[i], data[i + 1], data[i + 2]);
       if (hv[2] < 0.28) continue;
       ok++;
       var s = hv[1], hh = hv[0];
