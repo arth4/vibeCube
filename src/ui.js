@@ -213,7 +213,7 @@
 
   var captured = {};      // color -> {grid:3x3}
   var reading = false, running = false, stream = null;
-  var frameNo = 0, guideFace = null, lastFront = null, noteUntil = 0;
+  var frameNo = 0, guideFace = null, noteUntil = 0;
 
   var S = 120;
   var aCan = document.createElement('canvas');
@@ -263,9 +263,9 @@
       var v2 = Math.max(data[i2], data[i2 + 1], data[i2 + 2]);
       if (v2 > vmax) vmax = v2;
     }
-    var floor = vmax >= 30; // brightest pixel < 30/255: sensor noise, no color
+    var floor = vmax >= 20; // brightest pixel < 20/255: sensor noise, no color
     var th = vmax / 2;
-    var cnt = [0, 0, 0, 0, 0, 0], ok = 0, tot = 0, sr = 0, sg = 0, sb = 0;
+    var cnt = [0, 0, 0, 0, 0, 0], ok = 0, tot = 0, sr = 0, sg = 0, sb = 0, srb = 0, sgb = 0, sbb = 0;
     for (var y = cy - r; y < cy + r; y += 2) for (var x = cx - r; x < cx + r; x += 2) {
       if (x < 0 || y < 0 || x >= w || y >= h) continue;
       var i = (y * w + x) * 4;
@@ -274,6 +274,7 @@
       var hv = cl.hsv(data[i], data[i + 1], data[i + 2]);
       if (!floor || Math.max(data[i], data[i + 1], data[i + 2]) < th) continue;
       ok++;
+      srb += data[i]; sgb += data[i + 1]; sbb += data[i + 2];
       var s = hv[1], hh = hv[0];
       // same white rule as nameColor: cast-white (e.g. cream under warm light) is
       // bright + low-saturation; real cube colors stay s >= ~0.7. "bright" is
@@ -285,7 +286,16 @@
     var best = -1, bv = 0;
     for (var k2 = 0; k2 < 6; k2++) if (cnt[k2] > bv) { bv = cnt[k2]; best = k2; }
     var cov = tot ? ok / tot : 0;
-    return { color: (cov > 0.5 && bv > tot * 0.25) ? names[best] : null, cov: cov, avg: tot ? [sr / tot, sg / tot, sb / tot] : [0, 0, 0] };
+    var color = (cov > 0.5 && bv > tot * 0.25) ? names[best] : null;
+    // the hue buckets are only a first guess (they confuse red/orange under warm
+    // light): once a color's reference is learned (that face's center, same
+    // lighting), trust the hue+sat distance over the bucket
+    if (color && ok) {
+      var bavg = [srb / ok, sgb / ok, sbb / ok], bd = Infinity, bbest = null;
+      for (var c in refs) { var d = cl.distHS(bavg, refs[c]); if (d < bd) { bd = d; bbest = c; } }
+      if (bd < 300) color = bbest;
+    }
+    return { color: color, cov: cov, avg: tot ? [sr / tot, sg / tot, sb / tot] : [0, 0, 0] };
   }
 
   function remaining() { return ORDER.filter(function (f) { return !captured[colorOf(f)]; }); }
@@ -331,7 +341,6 @@
     if (frameNo % 2) return; // ~30fps analysis
     var d = smallFrame();
     var fc = frontColor(d);
-    lastFront = fc; // the tap gate reads this to reject a tap on a known-wrong face
     var rem = remaining();
     if (rem.length === 0) { finish(); return; }
     var next = rem[0];
@@ -565,21 +574,26 @@
     // name every sticker by nearest learned reference (the 6 face centers);
     // a cell with no bright pixels (shadow, cube edge) takes the face's own color —
     // a wrong guess fails the 9-of-each-counts check -> rescan, never a wrong solve
-    var fof = {};
-    for (var color in captured) {
-      var g = captured[color].gridRGB, named = [];
-      for (var r = 0; r < 3; r++) {
-        var row = [];
-        for (var c = 0; c < 3; c++) row.push(cl.nearestColor(g[r][c], refs, color));
-        named.push(row);
-      }
-      var fname = faceOfColor[color];
-      // the capture protocol holds D with orange up and U with red up, but the
-      // 54-letter convention holds both with green up — that hold change is
-      // exactly a 90° CCW turn of the camera view, so rotate the captured grid
-      // back before assembly (CORNERS/EDGES/BASE stay as verified by _phys.js)
-      fof[fname] = { grid: (fname === 'D' || fname === 'U') ? rotCW(named) : named };
+    // name every cell by 6-cluster k-means seeded by the 6 learned centers:
+    // each color is re-estimated from all of its ~9 stickers, so one bad
+    // center read (glare, box half on a neighbor) can't bias its whole face
+    var fof = {}, cells = [], where = [];
+    for (var color in captured) for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
+      cells.push(captured[color].gridRGB[r][c]);
+      where.push([faceOfColor[color], r, c]);
     }
+    var names = cl.clusterRGB(cells, refs);
+    for (var i = 0; i < names.length; i++) {
+      if (!fof[where[i][0]]) fof[where[i][0]] = { grid: [[null, null, null], [null, null, null], [null, null, null]] };
+      // a cell with no readable pixels is guessed as the face's own color
+      fof[where[i][0]].grid[where[i][1]][where[i][2]] = names[i] || cl.COLOR_FOR_FACE[where[i][0]];
+    }
+    // the capture protocol holds D with orange up and U with red up, but the
+    // 54-letter convention holds both with green up — that hold change is
+    // exactly a 90° CCW turn of the camera view, so rotate the captured grid
+    // back before assembly (CORNERS/EDGES/BASE stay as verified by _phys.js)
+    fof.D = { grid: rotCW(fof.D.grid) };
+    fof.U = { grid: rotCW(fof.U.grid) };
     var st = cl.assemble(fof);
     if (!st) {
       // show exactly what we read so the misread sticker is visible, and name the counts
@@ -591,9 +605,15 @@
         var fn = 'UDFBLR'[k2], src = fof[fn];
         for (var r2 = 0; r2 < 3; r2++) for (var c2 = 0; c2 < 3; c2++) s54 += src ? src.grid[r2][c2] : '?';
       }
+      // cells with no readable pixels were GUESSED as the face's own color —
+      // say so, it is the usual cause of an off-by-one count in a dim room
+      var nulled = 0;
+      for (var color2 in captured) for (var r3 = 0; r3 < 3; r3++) for (var c3 = 0; c3 < 3; c3++)
+        if (!captured[color2].gridRGB[r3][c3]) nulled++;
       showFailNet(s54);
       fail('CV failed', 'sticker counts ' + ['W', 'Y', 'O', 'R', 'G', 'B'].map(function (x) { return x + ' ' + (counts[x] || 0); })
-        .join(' · ') + ' — a legal cube needs 9 of each; the net shows where the reads went wrong');
+        .join(' · ') + (nulled ? ' · ' + nulled + ' sticker(s) unreadable (too dark) and guessed — rescan with more light' : '')
+        + ' — a legal cube needs 9 of each; the net shows where the reads went wrong');
       return;
     }
     // free the camera while the solver runs: on a phone its stream + codec memory
@@ -624,7 +644,7 @@
       stream = s; video.srcObject = s;
       video.onloadedmetadata = function () {
         video.play();
-        captured = {}; refs = {}; guideFace = null; lastFront = null; noteUntil = 0; updateChips();
+        captured = {}; refs = {}; guideFace = null; noteUntil = 0; updateChips();
         startEl.style.display = 'none';
         running = true; requestAnimationFrame(loop);
       };
@@ -655,27 +675,20 @@
     });
   }
   $('begin').onclick = begin;
-  // tap anywhere to capture the frame you are holding
+  // tap anywhere to capture the frame you are holding. The tap IS the
+  // declaration (ground truth) — the app never vetoes it. Guards, in order:
+  // the dup check rejects a face already captured, the 9-of-each-colors
+  // legality rejects a corrupt scan (with the net + counts shown).
   $('wrap').addEventListener('pointerdown', function () {
     if (!running || reading) return;
     var rem = remaining();
-    if (!rem.length) return;
-    var next = rem[0];
-    // the preview clearly sees a DIFFERENT known face: a tap now would capture that
-    // face under the next face's name and corrupt every later read -> reject it.
-    // (When the preview sees nothing, the tap still declares, as always.)
-    if (lastFront && lastFront.color && lastFront.color !== colorOf(next)) {
-      msgEl.textContent = 'That is the ' + FACE_WORD[faceOfColor[lastFront.color]] + ' face — I need ' + FACE_WORD[next];
-      hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top, then tap';
-      return;
-    }
-    capture(colorOf(next), next);
+    if (rem.length) capture(colorOf(rem[0]), rem[0]);
   });
   $('testBtn').onclick = runTest;
   $('testAgain').onclick = function () { resultEl.style.display = 'none'; runTest(); };
   $('again').onclick = function () {
     resultEl.style.display = 'none';
-    captured = {}; refs = {}; guideFace = null; lastFront = null; noteUntil = 0; updateChips();
+    captured = {}; refs = {}; guideFace = null; noteUntil = 0; updateChips();
     if (stream) { running = true; requestAnimationFrame(loop); }
     else begin(); // the camera was released for the solver — start it again
   };

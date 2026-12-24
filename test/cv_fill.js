@@ -73,14 +73,23 @@ check('nearest true yellow -> Y', cl.nearestColor([255, 213, 0], refs), 'Y');
 check('nearest washed red -> R', cl.nearestColor([200, 120, 110], refs), 'R');
 check('nearest washed blue -> B', cl.nearestColor([90, 130, 180], refs), 'B');
 check('null cell (shadow/edge) -> fallback name', cl.nearestColor(null, refs, 'W'), 'W');
+// k-means naming over all 54 cells: every sticker must land in its own color,
+// with clean seeds AND with a glare-contaminated center seed (the cluster
+// re-estimates the color from all 9 of its stickers, so one bad center
+// read can't drag its color along)
+var cells54 = [], exp54 = [];
+for (const f of ['U', 'D', 'F', 'B', 'L', 'R']) for (const ch of GRIDS[f]) { cells54.push(HEX[ch]); exp54.push(ch); }
+check('cluster: 54/54 with clean seeds', cl.clusterRGB(cells54, refs).every((nm, i) => nm === exp54[i]), true);
+var refsBad = { W: refs.W, Y: refs.Y, O: refs.O, R: refs.R, G: refs.G, B: [150, 165, 205] }; // glare pulled the blue center toward white
+check('cluster: 54/54 with contaminated blue seed', cl.clusterRGB(cells54, refsBad).every((nm, i) => nm === exp54[i]), true);
 // dim room: brightness is relative + naming is chromaticity (exposure-invariant),
 // so a dim face reads and names the same as a bright one — a tap declares the
 // face, the read accepts it as ground truth
 check('F dim0.35 (dim room)', gridOf(read(GRIDS.F, { dim: 0.35 })), GRIDS.F);
 check('D dim0.35 (dim room)', gridOf(read(GRIDS.D, { dim: 0.35 })), GRIDS.D);
-// true shadow: box below the sensor-noise floor (brightest pixel < 30/255) ->
+// true shadow: box below the sensor-noise floor (brightest pixel < 20/255) ->
 // null, the caller falls back to its best guess (the face's own color)
-var shadow = read(GRIDS.F, { dim: 0.1 });
+var shadow = read(GRIDS.F, { dim: 0.05 });
 check('true shadow -> center null (caller fallback)', shadow.gridRGB[1][1] === null, true);
 // uniform wall: readFace no longer guards — it reads the wall as a uniform face;
 // the dup guard / 9-of-each legality downstream is what rejects a bad tap

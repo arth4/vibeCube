@@ -689,7 +689,7 @@
         // stickers in a dim room ("camera too dark" -> "Could not read" loop).
         // A tap declares the face, so the box's pixels ARE the sticker; only
         // pixels far darker than the box's max (edge/crease) are excluded.
-        // A box whose brightest pixel is < 30/255 is a true shadow (sensor
+        // A box whose brightest pixel is < 20/255 is a true shadow (sensor
         // noise carries no color) -> null, the caller falls back to its guess.
         var vmax = 0;
         for (var yy = y0; yy < y1; yy++) for (var xx = x0; xx < x1; xx++) {
@@ -698,7 +698,7 @@
           if (v > vmax) vmax = v;
         }
         var sr = 0, sg2 = 0, sb = 0, n = 0;
-        if (vmax >= 30) {
+        if (vmax >= 20) {
           var th = vmax / 2;
           for (var yy = y0; yy < y1; yy++) for (var xx = x0; xx < x1; xx++) {
             var p = (yy * W + xx) * 4;
@@ -745,6 +745,49 @@
     }
     return best;
   }
+  // robust naming: k-means over all cells, k clusters seeded by the learned
+  // centers. Plain nearest-center is one-sticker statistics: a glare-spotted
+  // or half-on-neighbor center biases that color for the whole scan. The
+  // cluster re-estimates each color from ALL of its ~9 stickers (circular-mean
+  // hue + mean saturation, so 350deg/10deg wraps safely), which self-corrects
+  // a bad seed. Assignment uses distHS (exposure-invariant), 3 fixed
+  // iterations (deterministic, converges well before then for 54 points).
+  function clusterRGB(rgbList, refs) {
+    var keys = Object.keys(refs);
+    var centers = keys.map(function (k) { var v = hsv(refs[k][0], refs[k][1], refs[k][2]); return [v[0], v[1]]; });
+    var pts = [], idx = [];
+    for (var i = 0; i < rgbList.length; i++) {
+      if (!rgbList[i]) continue;
+      var v = hsv(rgbList[i][0], rgbList[i][1], rgbList[i][2]);
+      pts.push([v[0], v[1]]); idx.push(i);
+    }
+    var assign = new Array(rgbList.length);
+    for (var it = 0; it < 3; it++) {
+      var sin = [], cos = [], sat = [], n = [];
+      for (var k = 0; k < keys.length; k++) { sin.push(0); cos.push(0); sat.push(0); n.push(0); }
+      for (var p = 0; p < pts.length; p++) {
+        var best = 0, bd = Infinity;
+        for (var k2 = 0; k2 < keys.length; k2++) {
+          var dh = pts[p][0] - centers[k2][0]; if (dh > 180) dh -= 360; else if (dh < -180) dh += 360;
+          var ds = (pts[p][1] - centers[k2][1]) * 100;
+          var d = dh * dh + ds * ds;
+          if (d < bd) { bd = d; best = k2; }
+        }
+        assign[idx[p]] = best;
+        var rad = pts[p][0] * Math.PI / 180;
+        sin[best] += Math.sin(rad); cos[best] += Math.cos(rad); sat[best] += pts[p][1]; n[best]++;
+      }
+      for (var k3 = 0; k3 < keys.length; k3++) {
+        if (n[k3] > 0) { // empty cluster keeps its seed (gets another chance)
+          var h = Math.atan2(sin[k3], cos[k3]) * 180 / Math.PI; if (h < 0) h += 360;
+          centers[k3] = [h, sat[k3] / n[k3]];
+        }
+      }
+    }
+    var names = new Array(rgbList.length);
+    for (var i2 = 0; i2 < rgbList.length; i2++) names[i2] = rgbList[i2] ? keys[assign[i2]] : null;
+    return names;
+  }
 
 
 
@@ -776,6 +819,7 @@
     MOVES: MOVES, SOLVED: SOLVED, GOAL: GOAL,
     hsv: hsv, nameColor: nameColor,
     readFace: readFace, assemble: assemble, distColor: distColor, distHS: distHS, nearestColor: nearestColor,
+    clusterRGB: clusterRGB,
     COLOR_FOR_FACE: COLOR_FOR_FACE, buildTables: buildTables,
     CORNERS: CORNERS, EDGES: EDGES,
     _h1: h1, _h2: h2, _tables: function () { return T; },
