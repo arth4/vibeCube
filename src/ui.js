@@ -10,7 +10,8 @@
   var video = $('video'), startEl = $('start'), resultEl = $('result');
   var stepCard = $('stepCard'), stepCount = $('stepCount'), stepBig = $('stepBig'),
       stepFace = $('stepFace'), stepTurn = $('stepTurn'), nextBtn = $('nextBtn'), backBtn = $('backBtn'),
-      frontCan = $('frontView'), fCtx = frontCan.getContext('2d');
+      frontB = $('frontBefore'), frontA = $('frontAfter'),
+      bCtx = frontB.getContext('2d'), aCtx = frontA.getContext('2d');
   var STEP_FACE = { U: 'TOP', D: 'BOTTOM', F: 'FRONT', B: 'BACK', L: 'LEFT', R: 'RIGHT' };
   var VIEW = { U: 'looking down from above', D: 'looking up from below', F: 'looking straight at the front',
                B: 'looking straight at the back', L: 'looking at the left side', R: 'looking at the right side' };
@@ -23,46 +24,49 @@
     return st.join('');
   }
 
-  // the single view for every step: the 3x3 FRONT face (state54 base 18),
-  // with a 32px margin around it for the per-face motion arrows
-  function drawFront(st) {
-    var S = 56, G = 4, O = 32, base = 18;
-    fCtx.clearRect(0, 0, 240, 240);
+  // the 3x3 FRONT face (state54 base 18) on a canvas, margin included for arrows
+  function drawFront(canvas, st, size) {
+    var x = canvas.getContext('2d');
+    var O = Math.round(size * 0.12), G = Math.max(2, Math.round(size * 0.02));
+    var S = Math.floor((size - 2 * O - 2 * G) / 3);
+    var block = 3 * S + 2 * G, ox = Math.round((size - block) / 2);
+    x.clearRect(0, 0, size, size);
     for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
-      fCtx.fillStyle = FACE_HEX[st[base + r * 3 + c]];
-      roundRect(fCtx, O + c * (S + G), O + r * (S + G), S, S, 6); fCtx.fill();
+      x.fillStyle = FACE_HEX[st[18 + r * 3 + c]];
+      roundRect(x, ox + c * (S + G), ox + r * (S + G), S, S, Math.max(3, Math.round(S / 9))); x.fill();
     }
-    fCtx.strokeStyle = '#1118'; fCtx.lineWidth = 4;
-    fCtx.strokeRect(O - 2, O - 2, S * 3 + G * 2 + 4, S * 3 + G * 2 + 4);
+    x.strokeStyle = '#1118'; x.lineWidth = Math.max(2, Math.round(size * 0.02));
+    x.strokeRect(ox - 2, ox - 2, block + 4, block + 4);
   }
-  // per-face motion arrows: U/D get a straight arrow top/bottom, L/R one on the
-  // left/right margin — all showing the visible motion of the turning layer's
-  // edge of the front, as seen from the front; F/B get a rotation arc over the
-  // face (B as viewed from the back, per the caption)
-  function frontArrow(tok) {
+  // per-face motion arrow on a front view: U/D get a straight arrow top/bottom,
+  // L/R one on the left/right margin — all showing the visible motion of the
+  // turning layer's edge of the front, as seen from the front; F/B get a
+  // rotation arc over the face (B as viewed from the back, per the caption)
+  function frontArrow(canvas, size, tok) {
     var face = tok[0], mod = tok.length > 1 ? tok[1] : '';
-    var x = fCtx, cx = 120, cy = 120, D = Math.PI / 180, L = 28;
+    var x = canvas.getContext('2d'), cx = size / 2, cy = size / 2, D = Math.PI / 180;
+    var L = Math.round(size * 0.12), R = Math.round(size * 0.27), m = Math.round(size * 0.07);
+    var H = Math.max(6, Math.round(size * 0.06)), lw1 = Math.max(3, size / 40), lw2 = Math.max(1.5, size / 80);
     x.lineCap = 'round';
     function headAt(a, b, ang) {
       x.fillStyle = '#fff'; x.strokeStyle = '#111'; x.lineWidth = 2;
       x.beginPath();
       x.moveTo(a, b);
-      x.lineTo(a - 14 * Math.cos(ang - 0.5), b - 14 * Math.sin(ang - 0.5));
-      x.lineTo(a - 14 * Math.cos(ang + 0.5), b - 14 * Math.sin(ang + 0.5));
+      x.lineTo(a - H * Math.cos(ang - 0.5), b - H * Math.sin(ang - 0.5));
+      x.lineTo(a - H * Math.cos(ang + 0.5), b - H * Math.sin(ang + 0.5));
       x.closePath(); x.fill(); x.stroke();
     }
     function line(a0, b0, a1, b1) {
-      x.lineWidth = 6; x.strokeStyle = '#111';
+      x.lineWidth = lw1; x.strokeStyle = '#111';
       x.beginPath(); x.moveTo(a0, b0); x.lineTo(a1, b1); x.stroke();
-      x.lineWidth = 3; x.strokeStyle = '#fff';
+      x.lineWidth = lw2; x.strokeStyle = '#fff';
       x.beginPath(); x.moveTo(a0, b0); x.lineTo(a1, b1); x.stroke();
     }
     if (face === 'F' || face === 'B') {
-      var R = 64;
       function arcTip(a0, a1, ccw) {
-        x.lineWidth = 7; x.strokeStyle = '#111';
+        x.lineWidth = lw1 + 1; x.strokeStyle = '#111';
         x.beginPath(); x.arc(cx, cy, R, a0 * D, a1 * D, ccw); x.stroke();
-        x.lineWidth = 3.5; x.strokeStyle = '#fff';
+        x.lineWidth = lw2; x.strokeStyle = '#fff';
         x.beginPath(); x.arc(cx, cy, R, a0 * D, a1 * D, ccw); x.stroke();
         headAt(cx + R * Math.cos(a1 * D), cy + R * Math.sin(a1 * D),
                ccw ? a1 * D - Math.PI / 2 : a1 * D + Math.PI / 2);
@@ -73,12 +77,12 @@
       return;
     }
     if (face === 'U' || face === 'D') {
-      var y = face === 'U' ? 16 : 224;
+      var y = face === 'U' ? m : size - m;
       var s = (face === 'U' ? -1 : 1) * (mod === "'" ? -1 : 1); // U: front-top strip goes left, D: front-bottom goes right
       if (mod === '2') { line(cx - L, y, cx + L, y); headAt(cx - L, y, Math.PI); headAt(cx + L, y, 0); }
       else { line(cx - L * s, y, cx + L * s, y); headAt(cx + L * s, y, s > 0 ? 0 : Math.PI); }
     } else {
-      var xx = face === 'L' ? 16 : 224;
+      var xx = face === 'L' ? m : size - m;
       var s2 = mod === "'" ? -1 : 1; // L and R both push the front column down (un-primed)
       if (mod === '2') { line(xx, cy - L, xx, cy + L); headAt(xx, cy - L, -Math.PI / 2); headAt(xx, cy + L, Math.PI / 2); }
       else { line(xx, cy - L * s2, xx, cy + L * s2); headAt(xx, cy + L * s2, s2 > 0 ? Math.PI / 2 : -Math.PI / 2); }
@@ -88,11 +92,14 @@
   function renderStep() {
     var tok = (stepMoves.length && !stepDone) ? stepMoves[stepIdx] : null;
     if (stepMoves.length) {
-      // how the front should look AFTER this step (same view for every step)
-      drawFront(stateUpto(stepDone ? stepMoves.length : stepIdx + 1));
-      if (tok) frontArrow(tok);
+      // current front, with the motion arrow, -> front after this step
+      var k = stepDone ? stepMoves.length : stepIdx;
+      drawFront(frontB, stateUpto(k), 160);
+      if (tok) frontArrow(frontB, 160, tok);
+      drawFront(frontA, stateUpto(k + (stepDone ? 0 : 1)), 160);
     } else {
-      fCtx.clearRect(0, 0, 240, 240);
+      bCtx.clearRect(0, 0, 160, 160);
+      aCtx.clearRect(0, 0, 160, 160);
     }
     if (!tok) {
       stepCount.textContent = stepMoves.length ? stepMoves.length + ' / ' + stepMoves.length : '';
