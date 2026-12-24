@@ -64,6 +64,14 @@
       x.lineWidth = lw2; x.strokeStyle = '#fff';
       x.beginPath(); x.moveTo(a0, b0); x.lineTo(a1, b1); x.stroke();
     }
+    function times2() { // "x2" badge at the view center, for half turns
+      x.font = '700 ' + Math.round(size * 0.2) + 'px system-ui, Arial, sans-serif';
+      x.textAlign = 'center'; x.textBaseline = 'middle';
+      x.lineWidth = Math.max(3, size / 32); x.strokeStyle = '#111';
+      x.strokeText('×2', cx, cy);
+      x.fillStyle = '#fff';
+      x.fillText('×2', cx, cy);
+    }
     if (face === 'F' || face === 'B') {
       function arcTip(a0, a1, ccw) {
         x.lineWidth = lw1 + 1; x.strokeStyle = '#111';
@@ -74,7 +82,7 @@
                ccw ? a1 * D - Math.PI / 2 : a1 * D + Math.PI / 2);
       }
       var ccw = (mod === "'") !== (face === 'B'); // B drawn as seen from the front
-      if (mod === '2') { arcTip(-170, -10, false); arcTip(10, 170, false); }
+      if (mod === '2') { arcTip(-170, -10, false); arcTip(10, 170, false); times2(); }
       else if (ccw) arcTip(20, -160, true);
       else arcTip(-160, 20, false);
       return;
@@ -82,12 +90,12 @@
     if (face === 'U' || face === 'D') {
       var y = face === 'U' ? m : size - m;
       var s = (face === 'U' ? -1 : 1) * (mod === "'" ? -1 : 1); // U: front-top strip goes left, D: front-bottom goes right
-      if (mod === '2') { line(cx - L, y, cx + L, y); headAt(cx - L, y, Math.PI); headAt(cx + L, y, 0); }
+      if (mod === '2') { line(cx - L, y, cx + L, y); headAt(cx - L, y, Math.PI); headAt(cx + L, y, 0); times2(); }
       else { line(cx - L * s, y, cx + L * s, y); headAt(cx + L * s, y, s > 0 ? 0 : Math.PI); }
     } else {
       var xx = face === 'L' ? m : size - m;
       var s2 = mod === "'" ? -1 : 1; // L and R both push the front column down (un-primed)
-      if (mod === '2') { line(xx, cy - L, xx, cy + L); headAt(xx, cy - L, -Math.PI / 2); headAt(xx, cy + L, Math.PI / 2); }
+      if (mod === '2') { line(xx, cy - L, xx, cy + L); headAt(xx, cy - L, -Math.PI / 2); headAt(xx, cy + L, Math.PI / 2); times2(); }
       else { line(xx, cy - L * s2, xx, cy + L * s2); headAt(xx, cy + L * s2, s2 > 0 ? Math.PI / 2 : -Math.PI / 2); }
     }
   }

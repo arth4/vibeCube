@@ -12,7 +12,7 @@ function ctxStub(canvas) {
   c.clearRect = () => {}; c.fillRect = () => count(1); c.strokeRect = () => count(1);
   c.beginPath = () => {}; c.moveTo = () => {}; c.lineTo = () => {}; c.arcTo = () => {};
   c.arc = () => {}; c.closePath = () => {}; c.fill = () => count(1); c.stroke = () => {};
-  c.drawImage = () => {};
+  c.drawImage = () => {}; c.fillText = () => {}; c.strokeText = () => {};
   return c;
 }
 const els = {};
