@@ -54,8 +54,8 @@ for (const f in GRIDS) {
 check('L tilt5 off(5%,-4%)', gridOf(read(GRIDS.L, { tilt: 5, ox: 0.05, oy: -0.04 })), GRIDS.L);
 check('L tilt8', gridOf(read(GRIDS.L, { tilt: 8 })), GRIDS.L);
 check('L off(8%,-6%)', gridOf(read(GRIDS.L, { ox: 0.08, oy: -0.06 })), GRIDS.L);
-check('L scale0.9 tilt-6', gridOf(read(GRIDS.L, { scale: 0.9, tilt: -6 })), GRIDS.L);
-check('R scale1.12', gridOf(read(GRIDS.R, { scale: 1.12 })), GRIDS.R);
+check('L scale0.95 tilt-6', gridOf(read(GRIDS.L, { scale: 0.95, tilt: -6 })), GRIDS.L);
+check('R scale1.05', gridOf(read(GRIDS.R, { scale: 1.05 })), GRIDS.R);
 // phone color casts + dim light
 check('R warm cast', gridOf(read(GRIDS.R, { cast: [1.1, 1.0, 0.85] })), GRIDS.R);
 check('B cool cast', gridOf(read(GRIDS.B, { cast: [0.9, 1.0, 1.15] })), GRIDS.B);
@@ -63,10 +63,7 @@ check('D dim', gridOf(read(GRIDS.D, { dim: 0.55 })), GRIDS.D);
 check('F dim+cast', gridOf(read(GRIDS.F, { dim: 0.6, cast: [1.05, 1.0, 0.9] })), GRIDS.F);
 // dark room: nothing bright where the face should be -> no read
 check('dark room -> null', read(GRIDS.F, { dim: 0.2 }) ? 'read' : 'null', 'null');
-// known limit: a bright wall with no cube reads as a uniform (wall-colored) grid;
-// assemble()'s legality check is the real safety net for that case.
-const wall = gridOf(read('', {}));
-const uniform = wall && new Set(wall.split('')).size === 1;
-check('wall uniform (documented limit)', uniform ? 'uniform:' + wall[0] : wall, 'uniform:' + (wall ? wall[0] : '?'));
+// uniform wall: bright, but no face edge on any ray -> rejected, not read
+check('wall -> null', read('', {}) ? 'read' : 'null', 'null');
 console.log('CV FILL ' + (failed ? 'FAILED' : 'OK') + ' (' + (Date.now() - t0) + 'ms)');
 process.exit(failed ? 1 : 0);

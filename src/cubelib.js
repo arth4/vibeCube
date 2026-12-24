@@ -636,7 +636,8 @@
   // face = 58% of the smaller frame dimension, square-on. No search, and no grid
   // lines required (flush cubes): the 9 cells are read directly at their known
   // positions, each from its bright pixels; the center cell is the face's identity.
-  // Tolerates ~25% size error, ~8% per-axis center offset, ~10 deg tilt.
+  // Size is guaranteed 95-105% of the square; tolerates ~10% per-axis center
+  // offset and ~13 deg tilt on top of that.
   function readFace(data, w, h) {
     var W = w, H = h;
     var cx = W / 2, cy = H / 2;
@@ -646,7 +647,7 @@
       var row = [];
       for (var j = 0; j < 3; j++) {
         var x = Math.round(cx + (j - 1) * d3), y = Math.round(cy + (i - 1) * d3);
-        var r = Math.floor(0.25 * d3);
+        var r = Math.floor(0.18 * d3); // small box: size is known to ±5%, so offset/tilt get the headroom
         var sr = 0, sg2 = 0, sb = 0, n = 0, m = 0;
         for (var yy = Math.max(0, y - r); yy < Math.min(H, y + r + 1); yy++)
           for (var xx = Math.max(0, x - r); xx < Math.min(W, x + r + 1); xx++) {
@@ -661,6 +662,27 @@
       grid.push(row);
     }
     if (minBright < 0.8) return null; // nothing bright where the face should be
+    // wall guard: a real face has a hard edge (color step) somewhere past each of its
+    // 8 rays — the face boundary, or an internal sticker boundary on a scrambled face.
+    // A uniform background (wall) has no step. Require it in at least 4 of 8 rays.
+    var rays = 0;
+    for (var a = 0; a < 8; a++) {
+      var ang = a * Math.PI / 4, ux = Math.cos(ang), uy = Math.sin(ang);
+      var prev = null, found = false;
+      for (var rad = 0.9 * d3; rad <= 1.75 * d3; rad += 6) { // face edge is at 1.42-1.58*d3 (size 95-105%)
+        var x2 = Math.round(cx + ux * rad), y2 = Math.round(cy + uy * rad);
+        if (x2 < 2 || y2 < 2 || x2 >= W - 2 || y2 >= H - 2) break;
+        var q = (y2 * W + x2) * 4;
+        var c = [data[q], data[q + 1], data[q + 2]];
+        if (prev) {
+          var dr = c[0] - prev[0], dg = c[1] - prev[1], db = c[2] - prev[2];
+          if (dr * dr + dg * dg + db * db >= 35 * 35) { found = true; break; }
+        }
+        prev = c;
+      }
+      if (found) rays++;
+    }
+    if (rays < 4) return null; // no face edge: uniform background, not a cube
     return { grid: grid, cx: cx, cy: cy, d3: d3, th: 0 };
   }
 
