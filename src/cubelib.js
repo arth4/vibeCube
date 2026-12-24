@@ -698,16 +698,29 @@
   }
 
   // reference-based naming: refs = {colorName: [r,g,b]} collected from the centers
-  // of captured faces — ground truth for how each color looks under this lighting
+  // of captured faces — ground truth for how each color looks under this lighting.
+  // Comparisons use CHROMATICITY (r/g/b normalized by the max channel), not absolute
+  // RGB: the phone camera re-exposes between face captures (each face changes the
+  // scene brightness), so the same sticker reads darker/brighter across a session.
+  // Absolute distances then miss same-face dups (< 2500 fails) and can misname cells.
   function distColor(a, b) {
     var dr = a[0] - b[0], dg = a[1] - b[1], db = a[2] - b[2];
     return dr * dr + dg * dg + db * db;
   }
+  function chroma(rgb) {
+    var m = Math.max(rgb[0], rgb[1], rgb[2]);
+    return m ? [rgb[0] / m, rgb[1] / m, rgb[2] / m] : [0, 0, 0];
+  }
+  function distChroma(a, b) {
+    var A = chroma(a), B = chroma(b);
+    var dr = A[0] - B[0], dg = A[1] - B[1], db = A[2] - B[2];
+    return dr * dr + dg * dg + db * db; // exposure-invariant; faces are >= ~0.1 apart,
+  }                                    // the same face under shifted exposure is ~0
   function nearestColor(rgb, refs, fallback) {
     if (!rgb) return fallback; // no bright pixels in this cell: the caller's best guess
     var best = null, bd = Infinity;
     for (var c in refs) {
-      var d = distColor(rgb, refs[c]);
+      var d = distChroma(rgb, refs[c]);
       if (d < bd) { bd = d; best = c; }
     }
     return best;
@@ -742,7 +755,7 @@
     applyMovePerm: applyMovePerm, applyMovePs: applyMovePs, inG1: inG1,
     MOVES: MOVES, SOLVED: SOLVED, GOAL: GOAL,
     hsv: hsv, nameColor: nameColor,
-    readFace: readFace, assemble: assemble, distColor: distColor, nearestColor: nearestColor,
+    readFace: readFace, assemble: assemble, distColor: distColor, distChroma: distChroma, nearestColor: nearestColor,
     COLOR_FOR_FACE: COLOR_FOR_FACE, buildTables: buildTables,
     CORNERS: CORNERS, EDGES: EDGES,
     _h1: h1, _h2: h2, _tables: function () { return T; },

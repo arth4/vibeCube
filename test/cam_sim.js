@@ -18,7 +18,7 @@ function renderGrid(grid, w, h) {
       if (Math.abs(dx) <= half && Math.abs(dy) <= half) {
         const col = Math.min(2, Math.max(0, Math.floor((dx + half) / d3)));
         const row = Math.min(2, Math.max(0, Math.floor((dy + half) / d3)));
-        c = HEX[grid[row * 3 + col]];
+        c = HEX[grid[row * 3 + col]] || [12, 10, 8]; // unknown char = a shadowed (dark) sticker
       }
     }
     const i = (y * w + x) * 4;
@@ -142,6 +142,51 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   const n = Number((els.resTitle.textContent || '').match(/· (\d+) moves/)[1] || 0);
   check(n > 0 && n <= 3, 'solution within 3 moves: ' + JSON.stringify(sol));
   check(cl.isSolved(applySeq(state, sol)), 'solution round-trips to solved');
+
+  // ---------- failure case: one shadowed (dark) non-center sticker on F ----------
+  // readFace sees no bright pixels there -> the cell is named by fallback -> the
+  // counts can't be 9-of-each -> CV failed. That failure must land on the START
+  // screen with the error box AND the predicted net, and a retry must succeed.
+  let darkIdx = -1;
+  for (let i = 0; i < 9; i++) if (i !== 4 && grids.F[i] !== 'B') { darkIdx = i; break; }
+  check(darkIdx >= 0, 'test setup: F face has a non-center non-blue sticker to shadow');
+  els.again.onclick(); // "Scan again" -> the stream was released, so begin() re-opens it
+  await wait(30);
+  video.onloadedmetadata();
+  await wait(90);
+  const darkGrid = grids.F.split(''); darkGrid[darkIdx] = 'X';
+  for (let i = 0; i < ORDER.length; i++) {
+    currentGrid = (ORDER[i] === 'F') ? darkGrid.join('') : grids[ORDER[i]];
+    await wait(60);
+    els.wrap._handlers.pointerdown({});
+    await wait(150);
+  }
+  check(els.start.style.display === 'flex', 'CV failed returns to the start screen');
+  check((els.err.textContent || '').indexOf('CV failed') >= 0,
+    'error box names the failure: ' + JSON.stringify(els.err.textContent));
+  check((els.err.textContent || '').indexOf('B 10') >= 0,
+    'error box names the bad counts: ' + JSON.stringify(els.err.textContent));
+  check(els.failNet.style.display === 'block', 'predicted net shown on failure');
+
+  // ---------- retry: same cube, every sticker visible -> must succeed ----------
+  els.begin.onclick();
+  await wait(30);
+  video.onloadedmetadata();
+  await wait(90);
+  for (let i = 0; i < ORDER.length; i++) {
+    const f = ORDER[i];
+    currentGrid = grids[f];
+    await wait(60);
+    els.wrap._handlers.pointerdown({});
+    await wait(150);
+  }
+  for (let i = 0; i < 250; i++) {
+    await wait(100);
+    if (els.result.style.display === 'flex') break;
+  }
+  check(els.result.style.display === 'flex', 'retry after CV failed reaches the result screen');
+  check(els.err.style.display !== 'block', 'error box cleared on the retry');
+  check(els.failNet.style.display !== 'block', 'fail net hidden on the retry');
   console.log(failed ? 'CAM SIM FAILED' : 'CAM SIM PASSED');
   process.exit(failed);
 })();

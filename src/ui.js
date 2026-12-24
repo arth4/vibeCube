@@ -179,19 +179,23 @@
   backBtn.addEventListener('click', stepBack);
   playBtn.addEventListener('click', togglePlay);
   var msgEl = $('msg'), hintEl = $('hint'), topEl = $('top'), barEl = $('bar');
-  var errBox = $('err'), solveWatchdog = null;
+  var errBox = $('err'), failNetEl = $('failNet'), solveWatchdog = null;
   // every failure must be VISIBLE: the start/result overlays (z-20) cover #status
   // (z-6), so a message set there while returning to the start screen is invisible.
   // fail() shows the problem on the start screen itself; nothing may fail silently.
   function fail(title, detail) {
     running = false; reading = false;
+    if (stream) { stream.getTracks().forEach(function (t) { t.stop(); }); stream = null; } // release the camera
     if (solveWatchdog) { clearTimeout(solveWatchdog); solveWatchdog = null; }
     resultEl.style.display = 'none';
     startEl.style.display = 'flex';
     msgEl.textContent = title; hintEl.textContent = String(detail || '');
     if (errBox) { errBox.textContent = title + (detail ? ' — ' + detail : ''); errBox.style.display = 'block'; }
   }
-  function clearFail() { if (errBox) errBox.style.display = 'none'; }
+  function clearFail() {
+    if (errBox) errBox.style.display = 'none';
+    if (failNetEl) failNetEl.style.display = 'none';
+  }
 
   var FACE_HEX = { W: '#f4f4ec', Y: '#ffd500', O: '#ff7b00', R: '#d32f2f', G: '#1e9e30', B: '#1565c0' };
   var FACE_WORD = { F: 'BLUE', R: 'RED', B: 'GREEN', L: 'ORANGE', U: 'YELLOW', D: 'WHITE' };
@@ -207,7 +211,7 @@
 
   var captured = {};      // color -> {grid:3x3}
   var reading = false, running = false, stream = null;
-  var frameNo = 0, guideFace = null;
+  var frameNo = 0, guideFace = null, lastFront = null;
 
   var S = 120;
   var aCan = document.createElement('canvas');
@@ -313,6 +317,7 @@
     if (frameNo % 2) return; // ~30fps analysis
     var d = smallFrame();
     var fc = frontColor(d);
+    lastFront = fc; // the tap gate reads this to reject a tap on a known-wrong face
     var rem = remaining();
     if (rem.length === 0) { finish(); return; }
     var next = rem[0];
@@ -353,9 +358,12 @@
           hintEl.textContent = 'fit the ' + FACE_WORD[face] + ' face inside the square, ' + upWord(face) + ' on top';
         } else {
           var center = res.gridRGB[1][1];
-          var dup = null; // same color as a face already captured? -> wrong face shown
+          var dup = null; // same color as a face already captured? -> wrong face shown.
+          // chromaticity, not absolute RGB: the camera re-exposes between captures,
+          // so a same-face repeat under shifted light must still read as a dup (0.02
+          // is ~10x inside the same-face spread, ~5x below the closest face pair)
           for (var c in refs) {
-            if (cl.distColor(center, refs[c]) < 2500) { dup = c; break; }
+            if (cl.distChroma(center, refs[c]) < 0.02) { dup = c; break; }
           }
           if (dup) {
             msgEl.textContent = 'That is the ' + FACE_WORD[faceOfColor[dup]] + ' face — I need ' + FACE_WORD[face];
@@ -391,6 +399,13 @@
     }
   }
   function netCanvas(st) { drawNet($('net'), st, 34, 20, 6); }
+  // the predicted net on the start screen, shown when a scan fails legality —
+  // the user can see exactly which stickers were read wrong
+  function showFailNet(st) {
+    if (!failNetEl) return;
+    drawNet(failNetEl, st, 24, 10, 4);
+    failNetEl.style.display = 'block';
+  }
   function roundRect(x, a, b, w, h, r) {
     x.beginPath();
     x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r);
@@ -534,8 +549,18 @@
     }
     var st = cl.assemble(fof);
     if (!st) {
-      msgEl.textContent = 'CV failed';
-      hintEl.textContent = 'the reads don\'t form a legal cube — scan again';
+      // show exactly what we read so the misread sticker is visible, and name the counts
+      var counts = {}, s54 = '';
+      for (var f in fof) for (var r = 0; r < 3; r++) for (var c = 0; c < 3; c++) {
+        var ch = fof[f].grid[r][c]; counts[ch] = (counts[ch] || 0) + 1;
+      }
+      for (var k2 = 0; k2 < 6; k2++) {
+        var fn = 'UDFBLR'[k2], src = fof[fn];
+        for (var r2 = 0; r2 < 3; r2++) for (var c2 = 0; c2 < 3; c2++) s54 += src ? src.grid[r2][c2] : '?';
+      }
+      showFailNet(s54);
+      fail('CV failed', 'sticker counts ' + ['W', 'Y', 'O', 'R', 'G', 'B'].map(function (x) { return x + ' ' + (counts[x] || 0); })
+        .join(' · ') + ' — a legal cube needs 9 of each; the net shows where the reads went wrong');
       return;
     }
     // free the camera while the solver runs: on a phone its stream + codec memory
@@ -566,7 +591,7 @@
       stream = s; video.srcObject = s;
       video.onloadedmetadata = function () {
         video.play();
-        captured = {}; refs = {}; guideFace = null; updateChips();
+        captured = {}; refs = {}; guideFace = null; lastFront = null; updateChips();
         startEl.style.display = 'none';
         running = true; requestAnimationFrame(loop);
       };
@@ -601,13 +626,23 @@
   $('wrap').addEventListener('pointerdown', function () {
     if (!running || reading) return;
     var rem = remaining();
-    if (rem.length) capture(colorOf(rem[0]), rem[0]);
+    if (!rem.length) return;
+    var next = rem[0];
+    // the preview clearly sees a DIFFERENT known face: a tap now would capture that
+    // face under the next face's name and corrupt every later read -> reject it.
+    // (When the preview sees nothing, the tap still declares, as always.)
+    if (lastFront && lastFront.color && lastFront.color !== colorOf(next)) {
+      msgEl.textContent = 'That is the ' + FACE_WORD[faceOfColor[lastFront.color]] + ' face — I need ' + FACE_WORD[next];
+      hintEl.textContent = FACE_WORD[next] + ' forward, ' + upWord(next) + ' on top, then tap';
+      return;
+    }
+    capture(colorOf(next), next);
   });
   $('testBtn').onclick = runTest;
   $('testAgain').onclick = function () { resultEl.style.display = 'none'; runTest(); };
   $('again').onclick = function () {
     resultEl.style.display = 'none';
-    captured = {}; refs = {}; guideFace = null; updateChips();
+    captured = {}; refs = {}; guideFace = null; lastFront = null; updateChips();
     if (stream) { running = true; requestAnimationFrame(loop); }
     else begin(); // the camera was released for the solver — start it again
   };
