@@ -348,9 +348,9 @@
     if (rem.length === 0) { finish(); return; }
     var next = rem[0];
     if (next !== guideFace) { guideFace = next; drawGuide(next); }
-    // a capture's result ("Got X!", "Could not read", "That is the X face", "Read
-    // error") must stay on screen long enough to be read — the live preview would
-    // otherwise erase it in ~16 ms and the tap would look unresponsive
+    // a capture's result ("Got X!", "Could not read", "Read error") must stay
+    // on screen long enough to be read — the live preview would otherwise erase
+    // it in ~16 ms and the tap would look unresponsive
     if (Date.now() < noteUntil) return;
     // live readout: a hint for the tap, plus on-device diagnosis of wrong colors
     var diag = fc.cov < 0.3 ? 'camera too dark'
@@ -389,40 +389,17 @@
           hintEl.textContent = 'fit the ' + FACE_WORD[face] + ' face inside the square, ' + upWord(face) + ' on top';
         } else {
           var center = res.gridRGB[1][1];
-          var dup = null; // re-showing a face already captured? -> wrong face shown.
-          // A face's center sticker is unique and never moves, so two different
-          // faces ALWAYS have different center colors: a re-shown face must match
-          // on the center, plus >= 6 of the 8 ring cells (the ring confirms it,
-          // since a center-only check false-positives when the center box blends
-          // with a neighbor sticker of an already-captured color under warm light;
-          // a ring-only check false-positives on a partly-solved cube where two
-          // faces share several same-colored ring stickers). distHS per cell:
-          // exposure/white-balance-invariant. The center is never null here (the
-          // null-center path above already rejected the capture).
-          for (var c in captured) {
-            var g = captured[c].gridRGB;
-            if (cl.distHS(center, g[1][1]) >= 300) continue; // different center -> different face
-            var match = 0;
-            for (var r = 0; r < 3; r++) for (var q = 0; q < 3; q++) {
-              if (r === 1 && q === 1) continue;
-              var a = res.gridRGB[r][q], b = g[r][q];
-              if ((!a && !b) || (a && b && cl.distHS(a, b) < 300)) match++;
-            }
-            if (match >= 6) { dup = c; break; }
-          }
-          if (dup) {
-            noteUntil = Date.now() + 3000;
-            msgEl.textContent = 'That is the ' + FACE_WORD[faceOfColor[dup]] + ' face — I need ' + FACE_WORD[face];
-            hintEl.textContent = 'center should be ' + FACE_WORD[face] + ' · tap again when ready';
-          } else {
-            refs[color] = center;
-            captured[color] = { grid: res.grid, gridRGB: res.gridRGB };
-            updateChips();
-            var rem = remaining();
-            noteUntil = Date.now() + 1200;
-            msgEl.textContent = 'Got ' + FACE_WORD[face] + '!';
-            hintEl.textContent = rem.length ? 'next: ' + FACE_WORD[rem[0]] + ' forward, ' + upWord(rem[0]) + ' on top · tap when in the square' : 'solving…';
-          }
+          // tap = ground truth: whatever is in the frame is captured under the
+          // requested face's name, no vetoes, ever. A wrong or repeated face is
+          // not stopped here — if it makes the state illegal it surfaces at the
+          // end-of-scan 9-of-each-counts check (CV failed + counts + net).
+          refs[color] = center;
+          captured[color] = { grid: res.grid, gridRGB: res.gridRGB };
+          updateChips();
+          var rem = remaining();
+          noteUntil = Date.now() + 1200;
+          msgEl.textContent = 'Got ' + FACE_WORD[face] + '!';
+          hintEl.textContent = rem.length ? 'next: ' + FACE_WORD[rem[0]] + ' forward, ' + upWord(rem[0]) + ' on top · tap when in the square' : 'solving…';
         }
       } catch (e) { noteUntil = Date.now() + 3000; msgEl.textContent = 'Read error'; hintEl.textContent = String(e); }
       reading = false; // loop()'s next tick (~16ms) continues the analysis
@@ -700,9 +677,10 @@
   }
   $('begin').onclick = begin;
   // tap anywhere to capture the frame you are holding. The tap IS the
-  // declaration (ground truth) — the app never vetoes it. Guards, in order:
-  // the dup check rejects a face already captured, the 9-of-each-colors
-  // legality rejects a corrupt scan (with the net + counts shown).
+  // declaration (ground truth) — the app never vetoes it. The only checks are
+  // the CV's own: "Could not read" when it can't read a sticker, and the
+  // end-of-scan 9-of-each-colors check (CV failed + net + counts) when the
+  // reads don't add up. Misuse gets no guarantees.
   $('wrap').addEventListener('pointerdown', function () {
     if (!running || reading) return;
     var rem = remaining();

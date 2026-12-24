@@ -183,12 +183,9 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   }
   check(els.result.style.display === 'flex', 'scan completes after the dark-center retry');
 
-  // ---------- strong warm cast (the user's cream light) + re-shown face ----------
-  // two regressions in one scan: (1) the orange face captured right after the
-  // red face must not be false-rejected by the dup guard — the center-only
-  // check confused red/orange under this light, the grid check cannot; (2)
-  // re-showing an already-captured face must still be rejected (the guard's
-  // only remaining job). White renders as ~[209,186,122] cream here.
+  // ---------- strong warm cast (the user's cream light) ----------
+  // a full scan where white renders as ~[209,186,122] cream: every face must
+  // read and name correctly, orange captured right after red included.
   renderCast = [0.82, 0.73, 0.48];
   els.again.onclick();
   await wait(30);
@@ -196,14 +193,6 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
   await wait(90);
   for (let i = 0; i < ORDER.length; i++) {
     const f = ORDER[i];
-    if (i === 1) { // R is next: first re-show the already-captured F face
-      currentGrid = faceGrid('F');
-      await wait(60);
-      els.wrap._handlers.pointerdown({});
-      await wait(150);
-      check((els.msg.textContent || '').indexOf('That is the BLUE face') >= 0,
-        're-shown face rejected: ' + JSON.stringify(els.msg.textContent));
-    }
     currentGrid = faceGrid(f);
     await wait(60);
     els.wrap._handlers.pointerdown({});
@@ -214,7 +203,7 @@ const check = (cond, what) => { console.log((cond ? 'ok   ' : 'FAIL ') + what); 
     if (els.result.style.display === 'flex') break;
   }
   renderCast = [1, 1, 1];
-  check(els.result.style.display === 'flex', 'warm-cast scan with dup detour completes'
+  check(els.result.style.display === 'flex', 'warm-cast scan completes'
     + ' [status: ' + JSON.stringify(els.msg.textContent) + ' / ' + JSON.stringify(els.err.textContent) + ']');
   check(els.err.style.display !== 'block', 'no error on the warm-cast scan: ' + JSON.stringify(els.err.textContent));
 

@@ -7,7 +7,7 @@ const ui = fs.readFileSync(path.join(HERE, 'src', 'ui.js'), 'utf8');
 // build stamp: shown on the start screen and in every failure message - the ?v=N
 // query param is only a cache-buster and says nothing about which build ran.
 // Bump this on every push.
-const VCB_VER = '1.9';
+const VCB_VER = '1.10';
 // __CUBLIB_SRC: the solver source as a string, so ui.js can spin it up in a Web Worker
 html = html.replace('/*__CUBLIB__*/', () => lib)
   .replace('/*__UI__*/', () => ui + '\nwindow.__CUBLIB_SRC=' + JSON.stringify(lib) + ';window.__VCB_V=' + JSON.stringify(VCB_VER) + ';');
